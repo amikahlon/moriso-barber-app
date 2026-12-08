@@ -6,6 +6,10 @@ import {
 import { BookingStatus, minutesToTimeColumn } from '../common';
 import type { custom_day_hours } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  BookingConflictsService,
+  type WithConflictingBookings,
+} from './booking-conflicts.service';
 import { CreateCustomDayHoursDto } from './dto/create-custom-day-hours.dto';
 import {
   isWithinAny,
@@ -17,7 +21,10 @@ import {
 /** Hours for one specific day. They replace the default hours of that day. */
 @Injectable()
 export class CustomDayHoursService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly conflicts: BookingConflictsService,
+  ) {}
 
   async create(dto: CreateCustomDayHoursDto): Promise<custom_day_hours> {
     const range = parseMinuteRange(dto.startTime, dto.endTime);
@@ -60,12 +67,20 @@ export class CustomDayHoursService {
     });
   }
 
-  async remove(id: string): Promise<void> {
+  /**
+   * Deletes the range even if customers are booked in it. Bookings left
+   * outside working hours are listed in `conflictingBookings`.
+   */
+  async remove(id: string): Promise<WithConflictingBookings> {
     const existing = await this.prisma.custom_day_hours.findUnique({
       where: { id },
-      select: { id: true },
     });
     if (!existing) throw new NotFoundException('שעות מותאמות לא נמצאו');
+
+    const conflictingBookings =
+      await this.conflicts.afterRemovingCustomHours(existing);
     await this.prisma.custom_day_hours.delete({ where: { id } });
+
+    return { conflictingBookings };
   }
 }

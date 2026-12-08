@@ -8,12 +8,14 @@ import {
 import {
   BookingStatus,
   formatDateOnly,
+  formatTimeOfDay,
   MAX_ACTIVE_BOOKINGS_PER_CUSTOMER,
   minutesToTimeColumn,
   parseTimeOfDay,
   Role,
   timeColumnToMinutes,
   toDateOnly,
+  upcomingActiveBookings,
   zonedTimeToInstant,
   type CancelledBy,
 } from '../common';
@@ -28,6 +30,16 @@ const ORDER_BY_DATE_AND_TIME: Prisma.bookingsOrderByWithRelationInput[] = [
   { booking_date: 'asc' },
   { start_time: 'asc' },
 ];
+
+/** Fields needed to describe a booking in a notification. */
+const WITH_CUSTOMER_AND_SERVICE = {
+  users: { select: { id: true, full_name: true } },
+  services: { select: { name: true } },
+} as const;
+
+type BookingWithDetails = Prisma.bookingsGetPayload<{
+  include: typeof WITH_CUSTOMER_AND_SERVICE;
+}>;
 
 @Injectable()
 export class BookingsService {
@@ -63,9 +75,11 @@ export class BookingsService {
     });
   }
 
-  findActiveByCustomer(customerId: string): Promise<bookings[]> {
+  /** The customer's bookings that haven't ended yet. */
+  async findActiveByCustomer(customerId: string): Promise<bookings[]> {
+    const timeZone = await this.settings.getTimeZone();
     return this.prisma.bookings.findMany({
-      where: { customer_id: customerId, status: BookingStatus.Active },
+      where: { customer_id: customerId, ...upcomingActiveBookings(timeZone) },
       orderBy: ORDER_BY_DATE_AND_TIME,
       include: { services: true, open_days: true },
     });
@@ -93,8 +107,14 @@ export class BookingsService {
           `booking:date:${formatDateOnly(bookingDate)}`,
         );
 
+        // Only bookings that haven't ended count: past visits never block a
+        // regular customer from booking again.
+        const timeZone = await this.settings.getTimeZone(tx);
         const activeCount = await tx.bookings.count({
-          where: { customer_id: customerId, status: BookingStatus.Active },
+          where: {
+            customer_id: customerId,
+            ...upcomingActiveBookings(timeZone),
+          },
         });
         if (activeCount >= MAX_ACTIVE_BOOKINGS_PER_CUSTOMER) {
           throw new ConflictException(
@@ -165,6 +185,7 @@ export class BookingsService {
   /**
    * Customer cancellation. Must be the booking's owner (or an admin) and
    * respect the minimum notice from the business settings.
+   * If an admin cancels someone else's booking this way, the customer is told.
    */
   async cancelByCustomer(bookingId: string, actor: users): Promise<bookings> {
     const booking = await this.findActiveOrThrow(bookingId);
@@ -195,22 +216,40 @@ export class BookingsService {
       `${booking.users.full_name} ביטל תור ל${booking.services.name}`,
       { bookingId: booking.id },
     );
+    if (booking.customer_id !== actor.id) {
+      this.notifyCustomerOfCancellation(booking);
+    }
 
     return cancelled;
   }
 
+  /** Cancellation by the shop. The customer gets a push notification. */
   async cancelByAdmin(bookingId: string): Promise<bookings> {
-    await this.findActiveOrThrow(bookingId);
-    return this.markCancelled(bookingId, 'admin');
+    const booking = await this.findActiveOrThrow(bookingId);
+    const cancelled = await this.markCancelled(bookingId, 'admin');
+    this.notifyCustomerOfCancellation(booking);
+    return cancelled;
   }
 
-  private async findActiveOrThrow(bookingId: string) {
+  /** Fire-and-forget: a failed push must not fail the cancellation. */
+  private notifyCustomerOfCancellation(booking: BookingWithDetails): void {
+    const date = formatHebrewDate(booking.booking_date);
+    const time = formatTimeOfDay(timeColumnToMinutes(booking.start_time));
+
+    void this.notifications.sendToUser(
+      booking.customer_id,
+      'התור שלך בוטל',
+      `התור שלך ל${booking.services.name} ב-${date} בשעה ${time} בוטל על ידי המספרה`,
+      { bookingId: booking.id },
+    );
+  }
+
+  private async findActiveOrThrow(
+    bookingId: string,
+  ): Promise<BookingWithDetails> {
     const booking = await this.prisma.bookings.findUnique({
       where: { id: bookingId },
-      include: {
-        users: { select: { id: true, full_name: true } },
-        services: { select: { name: true } },
-      },
+      include: WITH_CUSTOMER_AND_SERVICE,
     });
     if (!booking) throw new NotFoundException('תור לא נמצא');
     if (booking.status !== BookingStatus.Active) {

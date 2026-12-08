@@ -6,6 +6,10 @@ import {
 import { minutesToTimeColumn } from '../common';
 import type { blocked_time_ranges } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  BookingConflictsService,
+  type WithConflictingBookings,
+} from './booking-conflicts.service';
 import { CreateBlockedTimeDto } from './dto/create-blocked-time.dto';
 import { isWithinAny, parseMinuteRange, toMinuteRange } from './time-range';
 import { WorkingHoursService } from './working-hours.service';
@@ -16,9 +20,16 @@ export class BlockedTimesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly workingHours: WorkingHoursService,
+    private readonly conflicts: BookingConflictsService,
   ) {}
 
-  async create(dto: CreateBlockedTimeDto): Promise<blocked_time_ranges> {
+  /**
+   * Blocks the range even if customers are booked in it. Those bookings are
+   * listed in `conflictingBookings` so the admin can handle them.
+   */
+  async create(
+    dto: CreateBlockedTimeDto,
+  ): Promise<blocked_time_ranges & WithConflictingBookings> {
     const range = parseMinuteRange(dto.startTime, dto.endTime);
 
     const openDay = await this.prisma.open_days.findUnique({
@@ -35,13 +46,19 @@ export class BlockedTimesService {
       throw new BadRequestException('החסימה חייבת להיות בתוך שעות העבודה');
     }
 
-    return this.prisma.blocked_time_ranges.create({
+    const blocked = await this.prisma.blocked_time_ranges.create({
       data: {
         open_day_id: openDay.id,
         start_time: minutesToTimeColumn(range.start),
         end_time: minutesToTimeColumn(range.end),
       },
     });
+    const conflictingBookings = await this.conflicts.overlapping(
+      openDay.date,
+      range,
+    );
+
+    return { ...blocked, conflictingBookings };
   }
 
   async remove(id: string): Promise<void> {

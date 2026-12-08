@@ -5,7 +5,8 @@ import {
   Logger,
   UnauthorizedException,
 } from '@nestjs/common';
-import { Role } from '../common';
+import type { AuthError } from '@supabase/supabase-js';
+import { normalizeEmail, Role } from '../common';
 import type { users } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -29,6 +30,8 @@ interface SessionTokens {
   refresh_token: string;
 }
 
+const EMAIL_TAKEN_MESSAGE = 'המייל כבר קיים במערכת';
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -38,18 +41,20 @@ export class AuthService {
     @Inject(SUPABASE_ADMIN) private readonly supabase: SupabaseAdmin,
   ) {}
 
+  /** `dto.email` arrives already trimmed and lowercase (see IsNormalizedEmail). */
   async register(dto: RegisterDto): Promise<AuthResponse> {
-    const existing = await this.prisma.users.findUnique({
-      where: { email: dto.email },
-      select: { id: true },
-    });
-    if (existing) throw new ConflictException('המייל כבר קיים במערכת');
+    if (await this.emailExists(dto.email)) {
+      throw new ConflictException(EMAIL_TAKEN_MESSAGE);
+    }
 
     const { data, error } = await this.supabase.auth.admin.createUser({
       email: dto.email,
       password: dto.password,
       email_confirm: true,
     });
+    if (error && isEmailTakenError(error)) {
+      throw new ConflictException(EMAIL_TAKEN_MESSAGE);
+    }
     if (error || !data.user) {
       throw new UnauthorizedException(error?.message ?? 'שגיאה ביצירת משתמש');
     }
@@ -90,6 +95,20 @@ export class AuthService {
     return this.toResponse(user, session);
   }
 
+  /**
+   * Case-insensitive, so accounts stored before emails were normalized
+   * (e.g. "Dana@Mail.com") are still found. Existing data is not changed.
+   */
+  private async emailExists(email: string): Promise<boolean> {
+    const user = await this.prisma.users.findFirst({
+      where: {
+        email: { equals: normalizeEmail(email), mode: 'insensitive' },
+      },
+      select: { id: true },
+    });
+    return user !== null;
+  }
+
   private async signIn(
     email: string,
     password: string,
@@ -125,4 +144,13 @@ export class AuthService {
       refreshToken: session.refresh_token,
     };
   }
+}
+
+/** Supabase's "a user with this email is already registered" error. */
+function isEmailTakenError(error: AuthError): boolean {
+  return (
+    error.code === 'email_exists' ||
+    error.code === 'user_already_exists' ||
+    /already (been )?registered/i.test(error.message)
+  );
 }

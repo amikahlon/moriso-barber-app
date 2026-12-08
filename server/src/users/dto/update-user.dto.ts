@@ -1,10 +1,11 @@
-import { IsString, IsOptional, IsDateString } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
+import { IsDateString, IsOptional, IsString } from 'class-validator';
+import { IsFullName } from '../../common';
 
 export class UpdateUserDto {
-  @ApiPropertyOptional({ example: 'דניאל כהן' })
+  @ApiPropertyOptional({ example: 'דניאל כהן', maxLength: 100 })
   @IsOptional()
-  @IsString()
+  @IsFullName()
   fullName?: string;
 
   @ApiPropertyOptional({ example: '0501234567' })

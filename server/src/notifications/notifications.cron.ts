@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import {
   addDays,
+  BIRTHDAY_GREETING_HOUR,
   BookingStatus,
   DEFAULT_TIME_ZONE,
   nowInTimeZone,
@@ -87,8 +88,8 @@ export class NotificationsCron {
     }
   }
 
-  /** Every day at midnight (Israel time): birthday greetings. */
-  @Cron('0 0 0 * * *', {
+  /** Every day at 10:00 in the morning (Israel time): birthday greetings. */
+  @Cron(`0 0 ${BIRTHDAY_GREETING_HOUR} * * *`, {
     name: 'birthday-greetings',
     timeZone: DEFAULT_TIME_ZONE,
   })

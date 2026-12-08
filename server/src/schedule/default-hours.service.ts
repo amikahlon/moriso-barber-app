@@ -6,12 +6,19 @@ import {
 import { minutesToTimeColumn } from '../common';
 import type { default_hours } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  BookingConflictsService,
+  type WithConflictingBookings,
+} from './booking-conflicts.service';
 import { CreateDefaultHoursDto } from './dto/create-default-hours.dto';
 import { overlapsAny, parseMinuteRange } from './time-range';
 
 @Injectable()
 export class DefaultHoursService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly conflicts: BookingConflictsService,
+  ) {}
 
   findAll(): Promise<default_hours[]> {
     return this.prisma.default_hours.findMany({
@@ -41,12 +48,20 @@ export class DefaultHoursService {
     });
   }
 
-  async remove(id: string): Promise<void> {
+  /**
+   * Deletes the range even if customers are booked in it. Bookings left
+   * outside working hours are listed in `conflictingBookings`.
+   */
+  async remove(id: string): Promise<WithConflictingBookings> {
     const existing = await this.prisma.default_hours.findUnique({
       where: { id },
-      select: { id: true },
     });
     if (!existing) throw new NotFoundException('שעות ברירת מחדל לא נמצאו');
+
+    const conflictingBookings =
+      await this.conflicts.afterRemovingDefaultHours(existing);
     await this.prisma.default_hours.delete({ where: { id } });
+
+    return { conflictingBookings };
   }
 }

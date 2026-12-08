@@ -1,22 +1,21 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
-  IsEmail,
-  IsString,
-  MinLength,
+  IsDateString,
   IsNotEmpty,
   IsOptional,
-  IsDateString,
+  IsString,
+  MinLength,
 } from 'class-validator';
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsFullName, IsNormalizedEmail } from '../../common';
 
 export class RegisterDto {
-  @ApiProperty({ example: 'דניאל כהן' })
-  @IsString()
+  @ApiProperty({ example: 'דניאל כהן', maxLength: 100 })
+  @IsFullName()
   @IsNotEmpty()
   fullName!: string;
 
   @ApiProperty({ example: 'daniel@gmail.com' })
-  @IsEmail()
-  @IsNotEmpty()
+  @IsNormalizedEmail()
   email!: string;
 
   @ApiPropertyOptional({ example: '0501234567' })

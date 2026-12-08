@@ -22,3 +22,9 @@ export type CancelledBy = 'customer' | 'admin';
 export const DEFAULT_TIME_ZONE = 'Asia/Jerusalem';
 
 export const MAX_ACTIVE_BOOKINGS_PER_CUSTOMER = 5;
+
+/** Longest accepted full name (registration and profile updates). */
+export const FULL_NAME_MAX_LENGTH = 100;
+
+/** Birthday greetings go out at this hour (business timezone). */
+export const BIRTHDAY_GREETING_HOUR = 10;

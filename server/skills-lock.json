@@ -1,0 +1,40 @@
+{
+  "skills": {
+    "prisma-cli": {
+      "commit": "8bc720f16102b3acce16e789c027f19b26492e87",
+      "computedHash": "4a318f2d0d8b5d2ab63919a7a3a4fd862a323be979fad8dbf27c6ecfb560654f",
+      "skillPath": "prisma-cli/SKILL.md",
+      "source": "prisma/skills",
+      "sourceType": "github"
+    },
+    "prisma-client-api": {
+      "commit": "8bc720f16102b3acce16e789c027f19b26492e87",
+      "computedHash": "a4810158b4b436a69e782e6fab95a0ed5e5e0b2786c2ed00322051d29c4c2b64",
+      "skillPath": "prisma-client-api/SKILL.md",
+      "source": "prisma/skills",
+      "sourceType": "github"
+    },
+    "prisma-orm-setup": {
+      "commit": "8bc720f16102b3acce16e789c027f19b26492e87",
+      "computedHash": "16011e6e8047083625107549646be8d16598f5eb34823153ccafc6fcae163afb",
+      "skillPath": "prisma-orm-setup/SKILL.md",
+      "source": "prisma/skills",
+      "sourceType": "github"
+    },
+    "supabase": {
+      "commit": "c9be0e931b7930f7d02126d04774d904c381e7d7",
+      "computedHash": "2fbff32fd63b7d31585cacf0ed43e5bf8d05dd20d6c0c751d256cb967a00eec1",
+      "skillPath": "skills/supabase/SKILL.md",
+      "source": "supabase/agent-skills",
+      "sourceType": "github"
+    },
+    "supabase-postgres-best-practices": {
+      "commit": "c9be0e931b7930f7d02126d04774d904c381e7d7",
+      "computedHash": "3eb972c2d7c818e544e35cc33ea8d7147d4d78ae08142ef40037b0fbac7a2505",
+      "skillPath": "skills/supabase-postgres-best-practices/SKILL.md",
+      "source": "supabase/agent-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

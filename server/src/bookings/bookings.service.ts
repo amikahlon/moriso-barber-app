@@ -1,17 +1,33 @@
 import {
-  Injectable,
-  NotFoundException,
   BadRequestException,
   ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
 } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service';
-import { SettingsService } from '../settings/settings.service';
-import { SlotsService } from '../schedule/slots/slots.service';
+import {
+  BookingStatus,
+  formatDateOnly,
+  MAX_ACTIVE_BOOKINGS_PER_CUSTOMER,
+  minutesToTimeColumn,
+  parseTimeOfDay,
+  Role,
+  timeColumnToMinutes,
+  toDateOnly,
+  zonedTimeToInstant,
+  type CancelledBy,
+} from '../common';
+import { Prisma, type bookings, type users } from '../generated/prisma/client';
 import { NotificationsService } from '../notifications/notifications.service';
+import { lockForTransaction, PrismaService } from '../prisma/prisma.service';
+import { SlotsService } from '../schedule/slots.service';
+import { resolveTimeZone, SettingsService } from '../settings/settings.service';
 import { CreateBookingDto } from './dto/create-booking.dto';
-import type { bookings } from '@prisma/client';
 
-const MAX_ACTIVE_BOOKINGS_PER_CUSTOMER = 5;
+const ORDER_BY_DATE_AND_TIME: Prisma.bookingsOrderByWithRelationInput[] = [
+  { booking_date: 'asc' },
+  { start_time: 'asc' },
+];
 
 @Injectable()
 export class BookingsService {
@@ -22,10 +38,11 @@ export class BookingsService {
     private readonly notifications: NotificationsService,
   ) {}
 
-  /** כל התורים — לאדמין */
-  async findAll(): Promise<bookings[]> {
+  // ─── Queries ─────────────────────────────────────────────
+
+  findAll(): Promise<bookings[]> {
     return this.prisma.bookings.findMany({
-      orderBy: [{ booking_date: 'asc' }, { start_time: 'asc' }],
+      orderBy: ORDER_BY_DATE_AND_TIME,
       include: {
         users: {
           select: { id: true, full_name: true, phone: true, email: true },
@@ -35,10 +52,9 @@ export class BookingsService {
     });
   }
 
-  /** תורים של יום מסוים — לאדמין */
-  async findByDate(date: Date): Promise<bookings[]> {
+  findByDate(date: Date): Promise<bookings[]> {
     return this.prisma.bookings.findMany({
-      where: { booking_date: date, status: 'active' },
+      where: { booking_date: date, status: BookingStatus.Active },
       orderBy: { start_time: 'asc' },
       include: {
         users: { select: { id: true, full_name: true, phone: true } },
@@ -47,100 +63,148 @@ export class BookingsService {
     });
   }
 
-  /** כל התורים הפעילים של לקוח */
-  async findActiveByCustomer(customerId: string): Promise<bookings[]> {
+  findActiveByCustomer(customerId: string): Promise<bookings[]> {
     return this.prisma.bookings.findMany({
-      where: { customer_id: customerId, status: 'active' },
-      orderBy: [{ booking_date: 'asc' }, { start_time: 'asc' }],
-      include: {
-        services: true,
-        open_days: true,
-      },
+      where: { customer_id: customerId, status: BookingStatus.Active },
+      orderBy: ORDER_BY_DATE_AND_TIME,
+      include: { services: true, open_days: true },
     });
   }
 
+  // ─── Create ──────────────────────────────────────────────
+
   /**
-   * קביעת תור חדש
-   * בודק: הלקוח לא חרג ממכסת תורים פעילים, היום פתוח, ה-slot פנוי
-   * אחרי יצירה — שולח פוש לכל האדמינים
+   * Books a slot for the customer, then notifies the admins.
+   *
+   * All checks and the insert run in one transaction holding two locks (the
+   * customer and the day), so two simultaneous requests cannot grab the same
+   * slot or push a customer past the booking limit. Locks are always taken in
+   * the same order, so they cannot deadlock.
    */
   async create(customerId: string, dto: CreateBookingDto): Promise<bookings> {
-    const activeBookingsCount = await this.prisma.bookings.count({
-      where: { customer_id: customerId, status: 'active' },
-    });
+    const bookingDate = toDateOnly(dto.date);
+    const startMinutes = parseTimeOfDay(dto.startTime);
 
-    if (activeBookingsCount >= MAX_ACTIVE_BOOKINGS_PER_CUSTOMER) {
-      throw new ConflictException(
-        `ניתן לקבוע עד ${MAX_ACTIVE_BOOKINGS_PER_CUSTOMER} תורים פעילים בלבד`,
-      );
-    }
+    const booking = await this.prisma.$transaction(
+      async (tx) => {
+        await lockForTransaction(tx, `booking:customer:${customerId}`);
+        await lockForTransaction(
+          tx,
+          `booking:date:${formatDateOnly(bookingDate)}`,
+        );
 
-    // שלוף שירות
-    const service = await this.prisma.services.findUnique({
-      where: { id: dto.serviceId },
-    });
-    if (!service) throw new NotFoundException('שירות לא נמצא');
-    if (!service.is_active) throw new BadRequestException('השירות אינו פעיל');
+        const activeCount = await tx.bookings.count({
+          where: { customer_id: customerId, status: BookingStatus.Active },
+        });
+        if (activeCount >= MAX_ACTIVE_BOOKINGS_PER_CUSTOMER) {
+          throw new ConflictException(
+            `ניתן לקבוע עד ${MAX_ACTIVE_BOOKINGS_PER_CUSTOMER} תורים פעילים בלבד`,
+          );
+        }
 
-    const bookingDate = new Date(dto.date);
+        const service = await tx.services.findUnique({
+          where: { id: dto.serviceId },
+        });
+        if (!service) throw new NotFoundException('שירות לא נמצא');
+        if (!service.is_active) {
+          throw new BadRequestException('השירות אינו פעיל');
+        }
 
-    // בדוק שהיום פתוח
-    const openDay = await this.prisma.open_days.findUnique({
-      where: { date: bookingDate },
-    });
-    if (!openDay) throw new BadRequestException('היום לא פתוח לקביעת תורים');
+        const openDay = await tx.open_days.findUnique({
+          where: { date: bookingDate },
+          select: { id: true },
+        });
+        if (!openDay) {
+          throw new BadRequestException('היום לא פתוח לקביעת תורים');
+        }
 
-    // בדוק ש-slot פנוי
-    const availableSlots = await this.slots.getAvailableSlots(
-      bookingDate,
-      service.duration_minutes,
+        const slots = await this.slots.getSlots(
+          bookingDate,
+          service.duration_minutes,
+          tx,
+        );
+        const isFree = slots.some(
+          (slot) => slot.startTime === dto.startTime && slot.isAvailable,
+        );
+        if (!isFree) throw new ConflictException('השעה המבוקשת אינה פנויה');
+
+        return tx.bookings.create({
+          data: {
+            customer_id: customerId,
+            service_id: service.id,
+            booking_date: bookingDate,
+            start_time: minutesToTimeColumn(startMinutes),
+            end_time: minutesToTimeColumn(
+              startMinutes + service.duration_minutes,
+            ),
+            status: BookingStatus.Active,
+            notes: dto.notes,
+            service_price_snapshot: service.price,
+            open_day_id: openDay.id,
+          },
+          include: {
+            users: { select: { full_name: true } },
+            services: { select: { name: true } },
+          },
+        });
+      },
+      { maxWait: 5_000, timeout: 15_000 },
     );
 
-    const requestedSlot = availableSlots.find(
-      (slot) => slot.startTime === dto.startTime && slot.isAvailable,
-    );
-
-    if (!requestedSlot) {
-      throw new ConflictException('השעה המבוקשת אינה פנויה');
-    }
-
-    // צור תור
-    const booking = await this.prisma.bookings.create({
-      data: {
-        customer_id: customerId,
-        service_id: dto.serviceId,
-        booking_date: bookingDate,
-        start_time: new Date(`1970-01-01T${dto.startTime}:00.000Z`),
-        end_time: new Date(`1970-01-01T${requestedSlot.endTime}:00.000Z`),
-        status: 'active',
-        notes: dto.notes,
-        service_price_snapshot: service.price,
-        open_day_id: openDay.id,
-      },
-      include: {
-        users: { select: { full_name: true } },
-        services: { select: { name: true } },
-      },
-    });
-
-    // שלח פוש לאדמינים — לא חוסם את התשובה
     void this.notifications.sendToAdmins(
       'תור חדש 📅',
-      `${booking.users.full_name} קבע תור ל${booking.services.name} ב-${dto.startTime} (${bookingDate.toLocaleDateString('he-IL')})`,
+      `${booking.users.full_name} קבע תור ל${booking.services.name} ב-${dto.startTime} (${formatHebrewDate(bookingDate)})`,
       { bookingId: booking.id },
     );
 
     return booking;
   }
 
+  // ─── Cancel ──────────────────────────────────────────────
+
   /**
-   * ביטול תור
-   * בודק: זמן ביטול מינימלי לא עבר (רק ללקוח)
+   * Customer cancellation. Must be the booking's owner (or an admin) and
+   * respect the minimum notice from the business settings.
    */
-  async cancel(
-    bookingId: string,
-    cancelledBy: 'customer' | 'admin',
-  ): Promise<bookings> {
+  async cancelByCustomer(bookingId: string, actor: users): Promise<bookings> {
+    const booking = await this.findActiveOrThrow(bookingId);
+
+    if (booking.customer_id !== actor.id && actor.role !== Role.Admin) {
+      throw new ForbiddenException('אין לך הרשאה לבטל תור זה');
+    }
+
+    const settings = await this.settings.get();
+    const minNoticeMinutes = settings.min_cancel_notice_minutes;
+    const startsAt = zonedTimeToInstant(
+      booking.booking_date,
+      timeColumnToMinutes(booking.start_time),
+      resolveTimeZone(settings.timezone),
+    );
+    const minutesUntilBooking = (startsAt.getTime() - Date.now()) / 60_000;
+
+    if (minutesUntilBooking < minNoticeMinutes) {
+      throw new BadRequestException(
+        `לא ניתן לבטל פחות מ-${minNoticeMinutes} דקות לפני התור`,
+      );
+    }
+
+    const cancelled = await this.markCancelled(bookingId, 'customer');
+
+    void this.notifications.sendToAdmins(
+      'ביטול תור ❌',
+      `${booking.users.full_name} ביטל תור ל${booking.services.name}`,
+      { bookingId: booking.id },
+    );
+
+    return cancelled;
+  }
+
+  async cancelByAdmin(bookingId: string): Promise<bookings> {
+    await this.findActiveOrThrow(bookingId);
+    return this.markCancelled(bookingId, 'admin');
+  }
+
+  private async findActiveOrThrow(bookingId: string) {
     const booking = await this.prisma.bookings.findUnique({
       where: { id: bookingId },
       include: {
@@ -148,46 +212,44 @@ export class BookingsService {
         services: { select: { name: true } },
       },
     });
-
     if (!booking) throw new NotFoundException('תור לא נמצא');
-    if (booking.status !== 'active')
+    if (booking.status !== BookingStatus.Active) {
       throw new BadRequestException('התור כבר בוטל');
-
-    // בדוק זמן ביטול מינימלי — רק ללקוח
-    if (cancelledBy === 'customer') {
-      const businessSettings = await this.settings.get();
-      const minNoticeMinutes = businessSettings.min_cancel_notice_minutes;
-
-      const bookingDateTime = new Date(
-        `${booking.booking_date.toISOString().split('T')[0]}T${booking.start_time.toISOString().split('T')[1]}`,
-      );
-      const minutesUntilBooking =
-        (bookingDateTime.getTime() - Date.now()) / 60000;
-
-      if (minutesUntilBooking < minNoticeMinutes) {
-        throw new BadRequestException(
-          `לא ניתן לבטל פחות מ-${minNoticeMinutes} דקות לפני התור`,
-        );
-      }
-
-      // שלח פוש לאדמינים על ביטול
-      void this.notifications.sendToAdmins(
-        'ביטול תור ❌',
-        `${booking.users.full_name} ביטל תור ל${booking.services.name}`,
-        { bookingId: booking.id },
-      );
     }
-
-    return this.prisma.bookings.update({
-      where: { id: bookingId },
-      data: {
-        status:
-          cancelledBy === 'customer'
-            ? 'cancelled_by_customer'
-            : 'cancelled_by_admin',
-        cancelled_by: cancelledBy,
-        cancelled_at: new Date(),
-      },
-    });
+    return booking;
   }
+
+  /** Only cancels a booking that is still active, so a double tap is safe. */
+  private async markCancelled(
+    bookingId: string,
+    cancelledBy: CancelledBy,
+  ): Promise<bookings> {
+    try {
+      return await this.prisma.bookings.update({
+        where: { id: bookingId, status: BookingStatus.Active },
+        data: {
+          status:
+            cancelledBy === 'customer'
+              ? BookingStatus.CancelledByCustomer
+              : BookingStatus.CancelledByAdmin,
+          cancelled_by: cancelledBy,
+          cancelled_at: new Date(),
+          updated_at: new Date(),
+        },
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2025'
+      ) {
+        throw new BadRequestException('התור כבר בוטל');
+      }
+      throw error;
+    }
+  }
+}
+
+/** Date-only value -> "1.5.2026", independent of the server's timezone. */
+function formatHebrewDate(dateOnly: Date): string {
+  return dateOnly.toLocaleDateString('he-IL', { timeZone: 'UTC' });
 }

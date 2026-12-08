@@ -1,24 +1,30 @@
 import {
-  Controller,
-  Get,
-  Post,
-  Patch,
-  Delete,
-  Param,
   Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
   Query,
   UseGuards,
 } from '@nestjs/common';
 import {
-  ApiTags,
-  ApiOperation,
   ApiBearerAuth,
+  ApiOperation,
   ApiQuery,
+  ApiTags,
 } from '@nestjs/swagger';
-import { ServicesService } from './services.service';
+import {
+  JwtAuthGuard,
+  ParseUuidPipe,
+  Role,
+  Roles,
+  RolesGuard,
+} from '../common';
 import { CreateServiceDto } from './dto/create-service.dto';
 import { UpdateServiceDto } from './dto/update-service.dto';
-import { JwtAuthGuard, RolesGuard, Roles, ParseUuidPipe } from '../common';
+import { ServicesService } from './services.service';
 
 @ApiTags('services')
 @Controller('services')
@@ -40,7 +46,7 @@ export class ServicesController {
 
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles(Role.Admin)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'יצירת שירות חדש — אדמין בלבד' })
   create(@Body() dto: CreateServiceDto) {
@@ -49,7 +55,7 @@ export class ServicesController {
 
   @Patch(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles(Role.Admin)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'עדכון שירות — אדמין בלבד' })
   update(
@@ -61,7 +67,7 @@ export class ServicesController {
 
   @Delete(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles(Role.Admin)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'מחיקת שירות — אדמין בלבד' })
   remove(@Param('id', ParseUuidPipe) id: string) {

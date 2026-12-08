@@ -1,29 +1,31 @@
 import {
+  Body,
   Controller,
   Get,
-  Post,
-  Patch,
   Param,
-  Body,
+  Patch,
+  Post,
   Query,
   UseGuards,
 } from '@nestjs/common';
 import {
-  ApiTags,
-  ApiOperation,
   ApiBearerAuth,
+  ApiOperation,
   ApiQuery,
+  ApiTags,
 } from '@nestjs/swagger';
+import {
+  CurrentUser,
+  JwtAuthGuard,
+  ParseDateOnlyPipe,
+  ParseUuidPipe,
+  Role,
+  Roles,
+  RolesGuard,
+} from '../common';
+import type { users } from '../generated/prisma/client';
 import { BookingsService } from './bookings.service';
 import { CreateBookingDto } from './dto/create-booking.dto';
-import {
-  JwtAuthGuard,
-  RolesGuard,
-  Roles,
-  CurrentUser,
-  ParseUuidPipe,
-} from '../common';
-import type { users } from '@prisma/client';
 
 @ApiTags('bookings')
 @ApiBearerAuth()
@@ -32,52 +34,50 @@ import type { users } from '@prisma/client';
 export class BookingsController {
   constructor(private readonly bookingsService: BookingsService) {}
 
-  /** כל התורים — אדמין בלבד */
   @Get()
   @UseGuards(RolesGuard)
-  @Roles('admin')
+  @Roles(Role.Admin)
   @ApiOperation({ summary: 'כל התורים — אדמין בלבד' })
   findAll() {
     return this.bookingsService.findAll();
   }
 
-  /** תורים לפי תאריך — אדמין בלבד */
   @Get('by-date')
   @UseGuards(RolesGuard)
-  @Roles('admin')
+  @Roles(Role.Admin)
   @ApiOperation({ summary: 'תורים לפי תאריך — אדמין בלבד' })
   @ApiQuery({ name: 'date', required: true, example: '2026-05-01' })
-  findByDate(@Query('date') date: string) {
-    return this.bookingsService.findByDate(new Date(date));
+  findByDate(@Query('date', ParseDateOnlyPipe) date: Date) {
+    return this.bookingsService.findByDate(date);
   }
 
-  /** כל התורים הפעילים של הלקוח המחובר */
   @Get('my')
   @ApiOperation({ summary: 'כל התורים הפעילים שלי' })
-  findMyBooking(@CurrentUser() user: users) {
+  findMine(@CurrentUser() user: users) {
     return this.bookingsService.findActiveByCustomer(user.id);
   }
 
-  /** קביעת תור */
   @Post()
   @ApiOperation({ summary: 'קביעת תור' })
   create(@CurrentUser() user: users, @Body() dto: CreateBookingDto) {
     return this.bookingsService.create(user.id, dto);
   }
 
-  /** ביטול תור על ידי לקוח */
+  /** A customer may cancel only their own booking (admins may cancel any). */
   @Patch(':id/cancel')
   @ApiOperation({ summary: 'ביטול תור על ידי לקוח' })
-  cancelByCustomer(@Param('id', ParseUuidPipe) id: string) {
-    return this.bookingsService.cancel(id, 'customer');
+  cancelByCustomer(
+    @CurrentUser() user: users,
+    @Param('id', ParseUuidPipe) id: string,
+  ) {
+    return this.bookingsService.cancelByCustomer(id, user);
   }
 
-  /** ביטול תור על ידי אדמין */
   @Patch(':id/cancel-by-admin')
   @UseGuards(RolesGuard)
-  @Roles('admin')
+  @Roles(Role.Admin)
   @ApiOperation({ summary: 'ביטול תור על ידי אדמין' })
   cancelByAdmin(@Param('id', ParseUuidPipe) id: string) {
-    return this.bookingsService.cancel(id, 'admin');
+    return this.bookingsService.cancelByAdmin(id);
   }
 }

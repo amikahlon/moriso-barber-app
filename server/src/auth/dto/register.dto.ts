@@ -8,7 +8,6 @@ import {
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
-
 export class RegisterDto {
   @ApiProperty({ example: 'דניאל כהן' })
   @IsString()

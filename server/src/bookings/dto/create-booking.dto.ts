@@ -1,11 +1,6 @@
-import {
-  IsString,
-  IsUUID,
-  IsDateString,
-  IsOptional,
-  Matches,
-} from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsDateString, IsOptional, IsString, IsUUID } from 'class-validator';
+import { IsTimeOfDay } from '../../common';
 
 export class CreateBookingDto {
   @ApiProperty({ example: 'uuid-of-service' })
@@ -17,8 +12,7 @@ export class CreateBookingDto {
   date!: string;
 
   @ApiProperty({ example: '10:00' })
-  @IsString()
-  @Matches(/^([01]\d|2[0-3]):([0-5]\d)$/, { message: 'פורמט שגוי — HH:MM' })
+  @IsTimeOfDay()
   startTime!: string;
 
   @ApiPropertyOptional({ example: 'מעדיף תספורת קצרה בצדדים' })

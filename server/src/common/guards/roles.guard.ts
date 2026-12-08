@@ -1,34 +1,33 @@
-// שומר תפקידים — אחרי שה-JWT guard אישר, הוא בודק שלמשתמש
-//  יש את ה-role הנדרש. למשל אם endpoint דורש admin ומשתמש רגיל מנסה להיכנס — מחזיר 403.
-
 import {
-  Injectable,
   CanActivate,
   ExecutionContext,
   ForbiddenException,
+  Injectable,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { users } from '@prisma/client';
+import type { users } from '../../generated/prisma/client';
+import type { Role } from '../constants';
 import { ROLES_KEY } from '../decorators/roles.decorator';
 
+/**
+ * Runs after `JwtAuthGuard` and checks the user's role against `@Roles()`.
+ * Responds 403 when the role is not allowed.
+ */
 @Injectable()
 export class RolesGuard implements CanActivate {
   constructor(private readonly reflector: Reflector) {}
 
   canActivate(context: ExecutionContext): boolean {
-    const requiredRoles = this.reflector.getAllAndOverride<string[]>(
+    const requiredRoles = this.reflector.getAllAndOverride<Role[] | undefined>(
       ROLES_KEY,
       [context.getHandler(), context.getClass()],
     );
-
     if (!requiredRoles) return true;
 
-    const { user } = context.switchToHttp().getRequest<{ user: users }>();
-
-    if (!requiredRoles.includes(user.role)) {
+    const { user } = context.switchToHttp().getRequest<{ user?: users }>();
+    if (!user || !requiredRoles.includes(user.role as Role)) {
       throw new ForbiddenException('אין לך הרשאה לבצע פעולה זו');
     }
-
     return true;
   }
 }

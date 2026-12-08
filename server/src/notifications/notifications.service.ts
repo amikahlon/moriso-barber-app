@@ -1,176 +1,178 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Role } from '../common';
+import type { EnvironmentVariables } from '../config/env.validation';
+import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 
-interface PushMessage {
+export type PushPlatform = 'ios' | 'android';
+export type PushData = Record<string, string>;
+
+interface ExpoMessage {
   to: string;
   title: string;
   body: string;
-  data?: Record<string, string>;
+  data?: PushData;
 }
 
-interface ExpoResponse {
-  data: { status: string; message?: string }[];
+interface ExpoTicket {
+  status: 'ok' | 'error';
+  message?: string;
+  details?: { error?: string };
 }
+
+/** Expo accepts at most 100 messages per request. */
+const EXPO_BATCH_SIZE = 100;
+const EXPO_TIMEOUT_MS = 10_000;
 
 @Injectable()
 export class NotificationsService {
   private readonly logger = new Logger(NotificationsService.name);
-  private readonly expoUrl = 'https://exp.host/--/api/v2/push/send';
+  private readonly expoUrl: string;
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    config: ConfigService<EnvironmentVariables, true>,
+  ) {
+    this.expoUrl = config.get('EXPO_PUSH_URL', { infer: true });
+  }
 
-  // ─── Token Management ───────────────────────────────────────
+  // ─── Device tokens ───────────────────────────────────────
 
-  /** שמור טוקן למשתמש — אם כבר קיים, דלג */
+  /**
+   * Links a device token to the user. If the device was used by another
+   * account before, it moves to this user (one token = one device).
+   */
   async registerToken(
     userId: string,
     token: string,
-    platform: 'ios' | 'android',
+    platform: PushPlatform,
   ): Promise<void> {
-    const existing = await this.prisma.push_tokens.findFirst({
-      where: { user_id: userId, device_token: token },
+    const now = new Date();
+    await this.prisma.push_tokens.upsert({
+      where: { device_token: token },
+      update: { user_id: userId, platform, last_used_at: now, updated_at: now },
+      create: { user_id: userId, device_token: token, platform },
     });
-
-    if (existing) return;
-
-    await this.prisma.push_tokens.create({
-      data: {
-        user_id: userId,
-        device_token: token,
-        platform,
-      },
-    });
-
-    this.logger.log(`Token registered for user ${userId} on ${platform}`);
   }
 
-  /** מחק טוקן ספציפי — בהתנתקות */
+  /** Removes the token on logout (only if it belongs to this user). */
   async removeToken(userId: string, token: string): Promise<void> {
     await this.prisma.push_tokens.deleteMany({
       where: { user_id: userId, device_token: token },
     });
   }
 
-  /** שלוף כל המשתמשים עם הטוקנים שלהם */
   async getUsersWithTokens() {
     const tokens = await this.prisma.push_tokens.findMany({
       include: {
         users: {
-          select: {
-            id: true,
-            full_name: true,
-            email: true,
-            role: true,
-          },
+          select: { id: true, full_name: true, email: true, role: true },
         },
       },
       orderBy: { created_at: 'desc' },
     });
 
-    return tokens.map((t) => ({
-      tokenId: t.id,
-      token: t.device_token,
-      userId: t.user_id,
-      fullName: t.users.full_name,
-      email: t.users.email,
-      role: t.users.role,
-      createdAt: t.created_at,
+    return tokens.map((token) => ({
+      tokenId: token.id,
+      token: token.device_token,
+      userId: token.user_id,
+      fullName: token.users.full_name,
+      email: token.users.email,
+      role: token.users.role,
+      createdAt: token.created_at,
     }));
   }
 
-  // ─── Send ────────────────────────────────────────────────────
+  // ─── Sending ─────────────────────────────────────────────
+  // Sending never throws: a push failure must not fail the request that
+  // triggered it (e.g. a booking). Failures are logged.
 
-  /** שלח notification למשתמש ספציפי לפי userId */
-  async sendToUser(
+  sendToUser(
     userId: string,
     title: string,
     body: string,
-    data?: Record<string, string>,
+    data?: PushData,
   ): Promise<void> {
-    const tokens = await this.prisma.push_tokens.findMany({
-      where: { user_id: userId },
-      select: { device_token: true },
-    });
-
-    if (tokens.length === 0) return;
-
-    const messages: PushMessage[] = tokens.map((t) => ({
-      to: t.device_token,
-      title,
-      body,
-      data,
-    }));
-
-    await this.sendToExpo(messages);
+    return this.send({ user_id: userId }, { title, body, data });
   }
 
-  /** שלח notification לכל האדמינים */
-  async sendToAdmins(
-    title: string,
-    body: string,
-    data?: Record<string, string>,
+  sendToAdmins(title: string, body: string, data?: PushData): Promise<void> {
+    return this.send({ users: { role: Role.Admin } }, { title, body, data });
+  }
+
+  sendBroadcast(title: string, body: string): Promise<void> {
+    return this.send({ users: { role: Role.Customer } }, { title, body });
+  }
+
+  private async send(
+    recipients: Prisma.push_tokensWhereInput,
+    message: Omit<ExpoMessage, 'to'>,
   ): Promise<void> {
-    const tokens = await this.prisma.push_tokens.findMany({
-      where: { users: { role: 'admin' } },
-      select: { device_token: true },
-    });
-
-    if (tokens.length === 0) return;
-
-    const messages: PushMessage[] = tokens.map((t) => ({
-      to: t.device_token,
-      title,
-      body,
-      data,
-    }));
-
-    await this.sendToExpo(messages);
-    this.logger.log(`Sent push to ${tokens.length} admins: ${title}`);
-  }
-
-  /** שלח broadcast לכל הלקוחות */
-  async sendBroadcast(title: string, body: string): Promise<void> {
-    const tokens = await this.prisma.push_tokens.findMany({
-      where: { users: { role: 'customer' } },
-      select: { device_token: true },
-    });
-
-    if (tokens.length === 0) return;
-
-    const messages: PushMessage[] = tokens.map((t) => ({
-      to: t.device_token,
-      title,
-      body,
-    }));
-
-    await this.sendToExpo(messages);
-    this.logger.log(`Broadcast sent to ${tokens.length} customers`);
-  }
-
-  // ─── Expo ────────────────────────────────────────────────────
-
-  private async sendToExpo(messages: PushMessage[]): Promise<void> {
     try {
-      const response = await fetch(this.expoUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-        },
-        body: JSON.stringify(messages),
+      const tokens = await this.prisma.push_tokens.findMany({
+        where: recipients,
+        select: { device_token: true },
       });
+      if (tokens.length === 0) return;
 
-      const result = (await response.json()) as ExpoResponse;
+      const messages = tokens.map((token) => ({
+        ...message,
+        to: token.device_token,
+      }));
+      for (let i = 0; i < messages.length; i += EXPO_BATCH_SIZE) {
+        await this.sendBatch(messages.slice(i, i + EXPO_BATCH_SIZE));
+      }
 
-      result.data?.forEach((item, index) => {
-        if (item.status === 'error') {
-          this.logger.warn(
-            `Push failed for token ${index}: ${item.message ?? 'unknown'}`,
-          );
-        }
-      });
+      this.logger.log(
+        `Push "${message.title}" sent to ${tokens.length} device(s)`,
+      );
     } catch (error) {
-      this.logger.error('Failed to send push notifications', error);
+      this.logger.error(
+        'Failed to send push notifications',
+        (error as Error).stack,
+      );
+    }
+  }
+
+  private async sendBatch(messages: ExpoMessage[]): Promise<void> {
+    const response = await fetch(this.expoUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify(messages),
+      signal: AbortSignal.timeout(EXPO_TIMEOUT_MS),
+    });
+
+    if (!response.ok) {
+      this.logger.warn(`Expo push request failed: HTTP ${response.status}`);
+      return;
+    }
+
+    const { data: tickets = [] } = (await response.json()) as {
+      data?: ExpoTicket[];
+    };
+
+    const deadTokens: string[] = [];
+    tickets.forEach((ticket, index) => {
+      if (ticket.status !== 'error') return;
+      if (ticket.details?.error === 'DeviceNotRegistered') {
+        deadTokens.push(messages[index].to);
+      } else {
+        this.logger.warn(`Push failed: ${ticket.message ?? 'unknown error'}`);
+      }
+    });
+
+    // The app was uninstalled or notifications were turned off: stop sending.
+    if (deadTokens.length > 0) {
+      await this.prisma.push_tokens.deleteMany({
+        where: { device_token: { in: deadTokens } },
+      });
+      this.logger.log(
+        `Removed ${deadTokens.length} unregistered device token(s)`,
+      );
     }
   }
 }

@@ -1,13 +1,16 @@
+// Prisma ORM 7.
+// Connection URLs are not defined here any more:
+//   - CLI (migrate / db pull / studio) -> prisma.config.ts  (DIRECT_URL)
+//   - Runtime (the NestJS app)          -> src/prisma/prisma.service.ts (DATABASE_URL, via @prisma/adapter-pg)
 generator client {
-  provider        = "prisma-client-js"
-  previewFeatures = ["multiSchema"]
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
 }
 
 datasource db {
-  provider  = "postgresql"
-  url       = env("DATABASE_URL")
-  directUrl = env("DIRECT_URL")
-  schemas   = ["public"]
+  provider = "postgresql"
+  schemas  = ["public"]
 }
 
 model alerts {

@@ -1,29 +1,51 @@
-import { Module } from '@nestjs/common';
+import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
 import { ScheduleModule } from '@nestjs/schedule';
-import { PrismaModule } from './prisma/prisma.module';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { AlertsModule } from './alerts/alerts.module';
 import { AuthModule } from './auth/auth.module';
-import { UsersModule } from './users/users.module';
+import { BookingsModule } from './bookings/bookings.module';
+import { RequestLoggerMiddleware } from './common';
+import { validateEnv } from './config/env.validation';
+import { HealthModule } from './health/health.module';
+import { NotificationsModule } from './notifications/notifications.module';
+import { PrismaModule } from './prisma/prisma.module';
+import { BusinessScheduleModule } from './schedule/schedule.module';
 import { ServicesModule } from './services/services.module';
 import { SettingsModule } from './settings/settings.module';
-import { ScheduleModule as AppScheduleModule } from './schedule/schedule.module';
-import { BookingsModule } from './bookings/bookings.module';
-import { NotificationsModule } from './notifications/notifications.module';
-import { AlertsModule } from './alerts/alerts.module';
+import { SupabaseModule } from './supabase/supabase.module';
+import { UsersModule } from './users/users.module';
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true }),
+    // Infrastructure
+    ConfigModule.forRoot({
+      isGlobal: true,
+      cache: true,
+      validate: validateEnv,
+    }),
     ScheduleModule.forRoot(),
+    // Default limit per client IP. Auth endpoints use a stricter one.
+    ThrottlerModule.forRoot({ throttlers: [{ ttl: 60_000, limit: 300 }] }),
     PrismaModule,
+    SupabaseModule,
+    HealthModule,
+
+    // Features
     AuthModule,
     UsersModule,
     ServicesModule,
     SettingsModule,
-    AppScheduleModule,
+    BusinessScheduleModule,
     BookingsModule,
     NotificationsModule,
     AlertsModule,
   ],
+  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(RequestLoggerMiddleware).forRoutes('*');
+  }
+}

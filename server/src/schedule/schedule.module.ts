@@ -1,22 +1,28 @@
 import { Module } from '@nestjs/common';
-import { ScheduleController } from './schedule.controller';
-import { ScheduleService } from './schedule.service';
-import { SlotsService } from './slots/slots.service';
-import { OpenDaysService } from './open-days/open-days.service';
-import { DefaultHoursService } from './default-hours/default-hours.service';
-import { BlockedTimesService } from './blocked-times/blocked-times.service';
 import { SettingsModule } from '../settings/settings.module';
+import { BlockedTimesService } from './blocked-times.service';
+import { CustomDayHoursService } from './custom-day-hours.service';
+import { DefaultHoursService } from './default-hours.service';
+import { OpenDaysService } from './open-days.service';
+import { ScheduleController } from './schedule.controller';
+import { SlotsService } from './slots.service';
+import { WorkingHoursService } from './working-hours.service';
 
+/**
+ * The shop's calendar: open days, working hours, blocked times and free slots.
+ * (Named "Business" so it isn't confused with @nestjs/schedule, used for cron jobs.)
+ */
 @Module({
   imports: [SettingsModule],
   controllers: [ScheduleController],
   providers: [
-    ScheduleService,
-    SlotsService,
     OpenDaysService,
     DefaultHoursService,
+    CustomDayHoursService,
     BlockedTimesService,
+    WorkingHoursService,
+    SlotsService,
   ],
-  exports: [ScheduleService, SlotsService],
+  exports: [SlotsService],
 })
-export class ScheduleModule {}
+export class BusinessScheduleModule {}

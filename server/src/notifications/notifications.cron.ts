@@ -1,103 +1,123 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
+import { Cron } from '@nestjs/schedule';
+import {
+  addDays,
+  BookingStatus,
+  DEFAULT_TIME_ZONE,
+  nowInTimeZone,
+  Role,
+  timeColumnToMinutes,
+  zonedTimeToInstant,
+} from '../common';
 import { PrismaService } from '../prisma/prisma.service';
+import { SettingsService } from '../settings/settings.service';
 import { NotificationsService } from './notifications.service';
 
+const MS_PER_MINUTE = 60_000;
+const REMINDER_CHECK_EVERY_MINUTES = 5;
+const REMINDER_LEAD_MINUTES = 60;
+
+/**
+ * Scheduled push notifications.
+ * Note: if the server ever runs as several instances, each one runs these jobs.
+ */
 @Injectable()
 export class NotificationsCron {
   private readonly logger = new Logger(NotificationsCron.name);
 
   constructor(
     private readonly prisma: PrismaService,
+    private readonly settings: SettingsService,
     private readonly notifications: NotificationsService,
   ) {}
 
   /**
-   * כל 60 דקות — בדוק תורים שמתחילים בעוד שעה ושלח תזכורת
+   * Every 5 minutes: remind customers whose booking starts in about an hour.
+   *
+   * Each run covers the 5-minute window starting exactly 60 minutes after the
+   * run's slot, so consecutive runs never overlap and every booking gets
+   * exactly one reminder.
    */
-  @Cron(CronExpression.EVERY_HOUR)
+  @Cron(`0 */${REMINDER_CHECK_EVERY_MINUTES} * * * *`, {
+    name: 'booking-reminders',
+    timeZone: DEFAULT_TIME_ZONE,
+  })
   async sendBookingReminders(): Promise<void> {
-    this.logger.log('בודק תורים לתזכורת...');
+    try {
+      const windowMs = REMINDER_CHECK_EVERY_MINUTES * MS_PER_MINUTE;
+      const runSlot = Math.floor(Date.now() / windowMs) * windowMs;
+      const windowStart = runSlot + REMINDER_LEAD_MINUTES * MS_PER_MINUTE;
+      const windowEnd = windowStart + windowMs;
 
-    const now = new Date();
-    const inOneHour = new Date(now.getTime() + 60 * 60 * 1000);
+      const timeZone = await this.settings.getTimeZone();
+      const today = nowInTimeZone(timeZone).date;
 
-    // שלוף תורים שמתחילים בדיוק בעוד שעה
-    const bookings = await this.prisma.bookings.findMany({
-      where: {
-        status: 'active',
-        booking_date: {
-          gte: new Date(now.toISOString().split('T')[0]),
+      // The window can cross midnight, so look at today and tomorrow.
+      const candidates = await this.prisma.bookings.findMany({
+        where: {
+          status: BookingStatus.Active,
+          booking_date: { gte: today, lte: addDays(today, 1) },
         },
-      },
-      include: {
-        users: { select: { id: true, full_name: true } },
-        services: { select: { name: true } },
-      },
-    });
+        include: { services: { select: { name: true } } },
+      });
 
-    // סנן תורים שמתחילים בעוד ~60 דקות
-    const upcomingBookings = bookings.filter((booking) => {
-      const bookingHour = booking.start_time.getUTCHours();
-      const bookingMinutes = booking.start_time.getUTCMinutes();
-      const bookingTotalMinutes = bookingHour * 60 + bookingMinutes;
+      const dueNow = candidates.filter((booking) => {
+        const startsAt = zonedTimeToInstant(
+          booking.booking_date,
+          timeColumnToMinutes(booking.start_time),
+          timeZone,
+        ).getTime();
+        return startsAt >= windowStart && startsAt < windowEnd;
+      });
 
-      const inOneHourTotalMinutes =
-        inOneHour.getUTCHours() * 60 + inOneHour.getUTCMinutes();
+      for (const booking of dueNow) {
+        await this.notifications.sendToUser(
+          booking.customer_id,
+          'תזכורת תור 🕐',
+          `יש לך תור ל${booking.services.name} בעוד שעה`,
+          { bookingId: booking.id },
+        );
+      }
 
-      return Math.abs(bookingTotalMinutes - inOneHourTotalMinutes) < 5;
-    });
-
-    this.logger.log(`נמצאו ${upcomingBookings.length} תורים לתזכורת`);
-
-    // שלח תזכורת לכל לקוח
-    for (const booking of upcomingBookings) {
-      await this.notifications.sendToUser(
-        booking.users.id,
-        'תזכורת תור 🕐',
-        `יש לך תור ל${booking.services.name} בעוד שעה`,
-        { bookingId: booking.id },
-      );
+      if (dueNow.length > 0) {
+        this.logger.log(`Sent ${dueNow.length} booking reminder(s)`);
+      }
+    } catch (error) {
+      this.logger.error('Booking reminders failed', (error as Error).stack);
     }
   }
 
-  /**
-   * כל יום בחצות — שלח ברכת יום הולדת ללקוחות שנולדו היום
-   */
-  @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
+  /** Every day at midnight (Israel time): birthday greetings. */
+  @Cron('0 0 0 * * *', {
+    name: 'birthday-greetings',
+    timeZone: DEFAULT_TIME_ZONE,
+  })
   async sendBirthdayGreetings(): Promise<void> {
-    this.logger.log('בודק ימי הולדת...');
+    try {
+      const today = nowInTimeZone(await this.settings.getTimeZone()).date;
 
-    const today = new Date();
-    const month = today.getMonth() + 1;
-    const day = today.getDate();
+      const customers = await this.prisma.users.findMany({
+        where: { role: Role.Customer, birth_date: { not: null } },
+        select: { id: true, full_name: true, birth_date: true },
+      });
 
-    // שלוף לקוחות שנולדו היום
-    const users = await this.prisma.users.findMany({
-      where: {
-        role: 'customer',
-        birth_date: {
-          not: null,
-        },
-      },
-    });
-
-    const birthdayUsers = users.filter((user) => {
-      if (!user.birth_date) return false;
-      return (
-        user.birth_date.getMonth() + 1 === month &&
-        user.birth_date.getDate() === day
+      const birthdayCustomers = customers.filter(
+        ({ birth_date }) =>
+          birth_date!.getUTCMonth() === today.getUTCMonth() &&
+          birth_date!.getUTCDate() === today.getUTCDate(),
       );
-    });
 
-    this.logger.log(`נמצאו ${birthdayUsers.length} ימי הולדת היום`);
+      for (const customer of birthdayCustomers) {
+        await this.notifications.sendToUser(
+          customer.id,
+          ' יום הולדת שמח!',
+          `${customer.full_name}, המספרה מאחלת לך יום הולדת שמח!`,
+        );
+      }
 
-    for (const user of birthdayUsers) {
-      await this.notifications.sendToUser(
-        user.id,
-        ' יום הולדת שמח!',
-        `${user.full_name}, המספרה מאחלת לך יום הולדת שמח!`,
-      );
+      this.logger.log(`Sent ${birthdayCustomers.length} birthday greeting(s)`);
+    } catch (error) {
+      this.logger.error('Birthday greetings failed', (error as Error).stack);
     }
   }
 }

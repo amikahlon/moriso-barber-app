@@ -1,11 +1,11 @@
 import { Module } from '@nestjs/common';
-import { ScheduleModule } from '@nestjs/schedule';
+import { SettingsModule } from '../settings/settings.module';
 import { NotificationsController } from './notifications.controller';
-import { NotificationsService } from './notifications.service';
 import { NotificationsCron } from './notifications.cron';
+import { NotificationsService } from './notifications.service';
 
 @Module({
-  imports: [ScheduleModule.forRoot()],
+  imports: [SettingsModule],
   controllers: [NotificationsController],
   providers: [NotificationsService, NotificationsCron],
   exports: [NotificationsService],

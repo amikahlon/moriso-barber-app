@@ -1,43 +1,48 @@
 import {
-  Controller,
-  Get,
-  Post,
-  Patch,
-  Delete,
-  Param,
   Body,
-  UseGuards,
+  Controller,
+  Delete,
+  Get,
   HttpCode,
   HttpStatus,
+  Param,
+  Patch,
+  Post,
+  UseGuards,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
-import { UsersService } from './users.service';
-import { UpdateUserDto } from './dto/update-user.dto';
-import { RegisterPushTokenDto } from './dto/register-push-token.dto';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
-  JwtAuthGuard,
-  RolesGuard,
-  Roles,
   CurrentUser,
+  JwtAuthGuard,
   ParseUuidPipe,
+  Role,
+  Roles,
+  RolesGuard,
 } from '../common';
-import type { users } from '@prisma/client';
+import type { users } from '../generated/prisma/client';
+import { NotificationsService } from '../notifications/notifications.service';
+import { RegisterPushTokenDto } from './dto/register-push-token.dto';
+import { UpdateUserDto } from './dto/update-user.dto';
+import { UsersService } from './users.service';
 
 @ApiTags('users')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
 @Controller('users')
 export class UsersController {
-  constructor(private readonly usersService: UsersService) {}
+  constructor(
+    private readonly usersService: UsersService,
+    private readonly notificationsService: NotificationsService,
+  ) {}
 
-  /** פרופיל המשתמש המחובר */
+  // ─── Current user ────────────────────────────────────────
+
   @Get('me')
   @ApiOperation({ summary: 'פרופיל המשתמש המחובר' })
   getMe(@CurrentUser() user: users): users {
     return user;
   }
 
-  /** עדכון פרופיל */
   @Patch('me')
   @ApiOperation({ summary: 'עדכון פרופיל' })
   updateMe(
@@ -47,35 +52,20 @@ export class UsersController {
     return this.usersService.update(user.id, dto);
   }
 
-  /** רישום push token */
+  /** Same as POST /notifications/push-token, kept for older app versions. */
   @Post('push-token')
   @ApiOperation({ summary: 'רישום push token למכשיר' })
   registerPushToken(
     @CurrentUser() user: users,
     @Body() dto: RegisterPushTokenDto,
   ): Promise<void> {
-    return this.usersService.registerPushToken(user.id, dto);
+    return this.notificationsService.registerToken(
+      user.id,
+      dto.deviceToken,
+      dto.platform,
+    );
   }
 
-  /** כל המשתמשים — אדמין בלבד */
-  @Get()
-  @UseGuards(RolesGuard)
-  @Roles('admin')
-  @ApiOperation({ summary: 'כל המשתמשים — אדמין בלבד' })
-  findAll(): Promise<users[]> {
-    return this.usersService.findAll();
-  }
-
-  /** משתמש לפי ID — אדמין בלבד */
-  @Get(':id')
-  @UseGuards(RolesGuard)
-  @Roles('admin')
-  @ApiOperation({ summary: 'משתמש לפי ID — אדמין בלבד' })
-  findOne(@Param('id', ParseUuidPipe) id: string): Promise<users> {
-    return this.usersService.findOne(id);
-  }
-
-  /** מחיקת החשבון של המשתמש המחובר */
   @Delete('me')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'מחיקת החשבון של המשתמש המחובר' })
@@ -83,10 +73,27 @@ export class UsersController {
     return this.usersService.remove(user.id);
   }
 
-  /** מחיקת משתמש — אדמין בלבד */
+  // ─── Admin only ──────────────────────────────────────────
+
+  @Get()
+  @UseGuards(RolesGuard)
+  @Roles(Role.Admin)
+  @ApiOperation({ summary: 'כל המשתמשים — אדמין בלבד' })
+  findAll(): Promise<users[]> {
+    return this.usersService.findAll();
+  }
+
+  @Get(':id')
+  @UseGuards(RolesGuard)
+  @Roles(Role.Admin)
+  @ApiOperation({ summary: 'משתמש לפי ID — אדמין בלבד' })
+  findOne(@Param('id', ParseUuidPipe) id: string): Promise<users> {
+    return this.usersService.findOne(id);
+  }
+
   @Delete(':id')
   @UseGuards(RolesGuard)
-  @Roles('admin')
+  @Roles(Role.Admin)
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'מחיקת משתמש — אדמין בלבד' })
   remove(@Param('id', ParseUuidPipe) id: string): Promise<void> {

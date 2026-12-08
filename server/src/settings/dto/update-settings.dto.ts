@@ -2,6 +2,7 @@ import {
   IsString,
   IsOptional,
   IsInt,
+  IsTimeZone,
   IsBoolean,
   Min,
   Validate,
@@ -30,7 +31,7 @@ export class UpdateSettingsDto {
 
   @ApiPropertyOptional({ example: 'Asia/Jerusalem' })
   @IsOptional()
-  @IsString()
+  @IsTimeZone({ message: 'אזור זמן לא תקין' })
   timezone?: string;
 
   @ApiPropertyOptional({ example: 'רוטשילד 12, תל אביב' })

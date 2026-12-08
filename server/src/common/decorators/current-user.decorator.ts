@@ -1,10 +1,8 @@
-// במקום לכתוב request.user בכל controller, פשוט כותבים @CurrentUser() ומקבלים את המשתמש המחובר ישירות.
 import { createParamDecorator, ExecutionContext } from '@nestjs/common';
-import { users } from '@prisma/client';
+import type { users } from '../../generated/prisma/client';
 
+/** Injects the authenticated user (set by `JwtStrategy`) into a handler. */
 export const CurrentUser = createParamDecorator(
-  (_data: unknown, ctx: ExecutionContext): users => {
-    const { user } = ctx.switchToHttp().getRequest<{ user: users }>();
-    return user;
-  },
+  (_data: unknown, ctx: ExecutionContext): users =>
+    ctx.switchToHttp().getRequest<{ user: users }>().user,
 );

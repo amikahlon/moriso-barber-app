@@ -1,34 +1,30 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import type { alerts } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateAlertDto } from './dto/create-alert.dto';
 import { UpdateAlertDto } from './dto/update-alert.dto';
-import type { alerts } from '@prisma/client';
 
+/** Announcements shown in the app (e.g. "closed tomorrow"). */
 @Injectable()
 export class AlertsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** כל ה-alerts הפעילים — ללקוחות */
-  async findActive(): Promise<alerts[]> {
-    const now = new Date();
+  /** Active and not expired. Public. */
+  findActive(): Promise<alerts[]> {
     return this.prisma.alerts.findMany({
       where: {
         is_active: true,
-        OR: [{ expires_at: null }, { expires_at: { gt: now } }],
+        OR: [{ expires_at: null }, { expires_at: { gt: new Date() } }],
       },
       orderBy: { created_at: 'desc' },
     });
   }
 
-  /** כל ה-alerts — לאדמין */
-  async findAll(): Promise<alerts[]> {
-    return this.prisma.alerts.findMany({
-      orderBy: { created_at: 'desc' },
-    });
+  findAll(): Promise<alerts[]> {
+    return this.prisma.alerts.findMany({ orderBy: { created_at: 'desc' } });
   }
 
-  /** יצירת alert חדש */
-  async create(dto: CreateAlertDto): Promise<alerts> {
+  create(dto: CreateAlertDto): Promise<alerts> {
     return this.prisma.alerts.create({
       data: {
         title: dto.title,
@@ -39,11 +35,8 @@ export class AlertsService {
     });
   }
 
-  /** עדכון alert */
   async update(id: string, dto: UpdateAlertDto): Promise<alerts> {
-    const existing = await this.prisma.alerts.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException('התראה לא נמצאה');
-
+    await this.findOneOrThrow(id);
     return this.prisma.alerts.update({
       where: { id },
       data: {
@@ -55,10 +48,16 @@ export class AlertsService {
     });
   }
 
-  /** מחיקת alert */
   async remove(id: string): Promise<void> {
-    const existing = await this.prisma.alerts.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException('התראה לא נמצאה');
+    await this.findOneOrThrow(id);
     await this.prisma.alerts.delete({ where: { id } });
+  }
+
+  private async findOneOrThrow(id: string): Promise<void> {
+    const existing = await this.prisma.alerts.findUnique({
+      where: { id },
+      select: { id: true },
+    });
+    if (!existing) throw new NotFoundException('התראה לא נמצאה');
   }
 }

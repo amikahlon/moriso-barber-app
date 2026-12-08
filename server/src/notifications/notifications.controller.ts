@@ -1,25 +1,27 @@
 import {
+  Body,
   Controller,
-  Post,
   Delete,
   Get,
-  Body,
-  Param,
-  UseGuards,
   HttpCode,
   HttpStatus,
+  Param,
+  Post,
+  UseGuards,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
-import { NotificationsService } from './notifications.service';
-import { SendBroadcastDto } from './dto/send-broadcast.dto';
-import { PushTokenDto } from './dto/push-token.dto';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
-  JwtAuthGuard,
-  RolesGuard,
-  Roles,
-  ParseUuidPipe,
   CurrentUser,
+  JwtAuthGuard,
+  ParseUuidPipe,
+  Role,
+  Roles,
+  RolesGuard,
 } from '../common';
+import type { users } from '../generated/prisma/client';
+import { PushTokenDto } from './dto/push-token.dto';
+import { SendBroadcastDto } from './dto/send-broadcast.dto';
+import { NotificationsService } from './notifications.service';
 
 @ApiTags('notifications')
 @ApiBearerAuth()
@@ -28,14 +30,13 @@ import {
 export class NotificationsController {
   constructor(private readonly notificationsService: NotificationsService) {}
 
-  // ─── Token ──────────────────────────────────────────────────
+  // ─── Device token (current user) ─────────────────────────
 
-  /** שמור טוקן למשתמש המחובר */
   @Post('push-token')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'שמור push token למשתמש המחובר' })
   registerToken(
-    @CurrentUser() user: { id: string },
+    @CurrentUser() user: users,
     @Body() dto: PushTokenDto,
   ): Promise<void> {
     return this.notificationsService.registerToken(
@@ -45,52 +46,47 @@ export class NotificationsController {
     );
   }
 
-  /** מחק טוקן בהתנתקות */
   @Delete('push-token')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'מחק push token בהתנתקות' })
   removeToken(
-    @CurrentUser() user: { id: string },
+    @CurrentUser() user: users,
     @Body() dto: PushTokenDto,
   ): Promise<void> {
     return this.notificationsService.removeToken(user.id, dto.token);
   }
 
-  // ─── Admin Only ──────────────────────────────────────────────
+  // ─── Admin only ──────────────────────────────────────────
 
-  /** כל המשתמשים עם הטוקנים שלהם */
   @Get('tokens')
   @UseGuards(RolesGuard)
-  @Roles('admin')
+  @Roles(Role.Admin)
   @ApiOperation({ summary: 'כל המשתמשים עם הטוקנים — אדמין בלבד' })
   getUsersWithTokens() {
     return this.notificationsService.getUsersWithTokens();
   }
 
-  /** Broadcast לכל הלקוחות */
   @Post('broadcast')
   @UseGuards(RolesGuard)
-  @Roles('admin')
+  @Roles(Role.Admin)
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'שלח הודעה לכל הלקוחות — אדמין בלבד' })
   sendBroadcast(@Body() dto: SendBroadcastDto): Promise<void> {
     return this.notificationsService.sendBroadcast(dto.title, dto.body);
   }
 
-  /** שלח לכל האדמינים */
   @Post('send-to-admins')
   @UseGuards(RolesGuard)
-  @Roles('admin')
+  @Roles(Role.Admin)
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'שלח הודעה לכל האדמינים — אדמין בלבד' })
   sendToAdmins(@Body() dto: SendBroadcastDto): Promise<void> {
     return this.notificationsService.sendToAdmins(dto.title, dto.body);
   }
 
-  /** שלח ללקוח ספציפי */
   @Post('send/:userId')
   @UseGuards(RolesGuard)
-  @Roles('admin')
+  @Roles(Role.Admin)
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'שלח הודעה ללקוח ספציפי — אדמין בלבד' })
   sendToUser(

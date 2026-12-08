@@ -12,7 +12,13 @@ import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { AlertsService } from './alerts.service';
 import { CreateAlertDto } from './dto/create-alert.dto';
 import { UpdateAlertDto } from './dto/update-alert.dto';
-import { JwtAuthGuard, RolesGuard, Roles, ParseUuidPipe } from '../common';
+import {
+  JwtAuthGuard,
+  ParseUuidPipe,
+  Role,
+  Roles,
+  RolesGuard,
+} from '../common';
 
 @ApiTags('alerts')
 @Controller('alerts')
@@ -29,7 +35,7 @@ export class AlertsController {
   /** כל ה-alerts — אדמין בלבד */
   @Get()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles(Role.Admin)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'כל ה-alerts — אדמין בלבד' })
   findAll() {
@@ -39,7 +45,7 @@ export class AlertsController {
   /** יצירת alert — אדמין בלבד */
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles(Role.Admin)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'יצירת alert — אדמין בלבד' })
   create(@Body() dto: CreateAlertDto) {
@@ -49,7 +55,7 @@ export class AlertsController {
   /** עדכון alert — אדמין בלבד */
   @Patch(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles(Role.Admin)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'עדכון alert — אדמין בלבד' })
   update(@Param('id', ParseUuidPipe) id: string, @Body() dto: UpdateAlertDto) {
@@ -59,7 +65,7 @@ export class AlertsController {
   /** מחיקת alert — אדמין בלבד */
   @Delete(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles(Role.Admin)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'מחיקת alert — אדמין בלבד' })
   remove(@Param('id', ParseUuidPipe) id: string) {

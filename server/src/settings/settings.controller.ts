@@ -1,8 +1,8 @@
-import { Controller, Get, Patch, Body, UseGuards } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
-import { SettingsService } from './settings.service';
+import { Body, Controller, Get, Patch, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { JwtAuthGuard, Role, Roles, RolesGuard } from '../common';
 import { UpdateSettingsDto } from './dto/update-settings.dto';
-import { JwtAuthGuard, RolesGuard, Roles } from '../common';
+import { SettingsService } from './settings.service';
 
 @ApiTags('settings')
 @Controller('settings')
@@ -17,7 +17,7 @@ export class SettingsController {
 
   @Patch()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles(Role.Admin)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'עדכון הגדרות העסק — אדמין בלבד' })
   upsert(@Body() dto: UpdateSettingsDto) {

@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
+  bookingCustomerName,
   dayOfWeekNumber,
   formatDateOnly,
   formatTimeOfDay,
@@ -176,6 +177,6 @@ function toConflictingBooking(
     id: booking.id,
     date: formatDateOnly(booking.booking_date),
     startTime: formatTimeOfDay(timeColumnToMinutes(booking.start_time)),
-    customerName: booking.users.full_name,
+    customerName: bookingCustomerName(booking),
   };
 }

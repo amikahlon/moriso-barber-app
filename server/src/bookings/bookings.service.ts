@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  bookingCustomerName,
   BookingStatus,
   formatDateOnly,
   formatTimeOfDay,
@@ -21,9 +22,14 @@ import {
 } from '../common';
 import { Prisma, type bookings, type users } from '../generated/prisma/client';
 import { NotificationsService } from '../notifications/notifications.service';
-import { lockForTransaction, PrismaService } from '../prisma/prisma.service';
+import {
+  lockForTransaction,
+  PrismaService,
+  type Db,
+} from '../prisma/prisma.service';
 import { SlotsService } from '../schedule/slots.service';
 import { resolveTimeZone, SettingsService } from '../settings/settings.service';
+import { AdminCreateBookingDto } from './dto/admin-create-booking.dto';
 import { CreateBookingDto } from './dto/create-booking.dto';
 
 const ORDER_BY_DATE_AND_TIME: Prisma.bookingsOrderByWithRelationInput[] = [
@@ -40,6 +46,18 @@ const WITH_CUSTOMER_AND_SERVICE = {
 type BookingWithDetails = Prisma.bookingsGetPayload<{
   include: typeof WITH_CUSTOMER_AND_SERVICE;
 }>;
+
+/** Who a booking is for. */
+type BookingCustomer =
+  | { kind: 'registered'; id: string }
+  | { kind: 'guest'; name: string; phone: string | null };
+
+interface BookingRequest {
+  customer: BookingCustomer;
+  slot: CreateBookingDto;
+  /** Customers are limited to a few upcoming bookings; the admin is not. */
+  enforceCustomerLimit: boolean;
+}
 
 @Injectable()
 export class BookingsService {
@@ -87,43 +105,81 @@ export class BookingsService {
 
   // ─── Create ──────────────────────────────────────────────
 
-  /**
-   * Books a slot for the customer, then notifies the admins.
-   *
-   * All checks and the insert run in one transaction holding two locks (the
-   * customer and the day), so two simultaneous requests cannot grab the same
-   * slot or push a customer past the booking limit. Locks are always taken in
-   * the same order, so they cannot deadlock.
-   */
+  /** A customer books for themselves. The admins are notified. */
   async create(customerId: string, dto: CreateBookingDto): Promise<bookings> {
-    const bookingDate = toDateOnly(dto.date);
-    const startMinutes = parseTimeOfDay(dto.startTime);
+    const booking = await this.book({
+      customer: { kind: 'registered', id: customerId },
+      slot: dto,
+      enforceCustomerLimit: true,
+    });
 
-    const booking = await this.prisma.$transaction(
+    void this.notifications.sendToAdmins(
+      'תור חדש 📅',
+      `${bookingCustomerName(booking)} קבע תור ל${booking.services.name} ב-${dto.startTime} (${formatHebrewDate(booking.booking_date)})`,
+      { bookingId: booking.id },
+    );
+
+    return booking;
+  }
+
+  /**
+   * The admin books for a registered customer (who gets a push notification)
+   * or for a guest without an account (a typed name, optional phone).
+   * Same slot rules as a customer booking, without the per-customer limit.
+   */
+  async createByAdmin(dto: AdminCreateBookingDto): Promise<bookings> {
+    const customer = toBookingCustomer(dto);
+    const booking = await this.book({
+      customer,
+      slot: dto,
+      enforceCustomerLimit: false,
+    });
+
+    if (customer.kind === 'registered') {
+      const date = formatHebrewDate(booking.booking_date);
+      void this.notifications.sendToUser(
+        customer.id,
+        'נקבע לך תור 📅',
+        `נקבע לך תור ל${booking.services.name} ב-${date} בשעה ${dto.startTime}`,
+        { bookingId: booking.id },
+      );
+    }
+
+    return booking;
+  }
+
+  /**
+   * Checks the slot and saves the booking.
+   *
+   * All checks and the insert run in one transaction holding locks on the
+   * customer (registered only) and the day, so two simultaneous requests
+   * cannot grab the same slot or push a customer past the limit. Locks are
+   * always taken in the same order, so they cannot deadlock.
+   */
+  private async book({ customer, slot, enforceCustomerLimit }: BookingRequest) {
+    const bookingDate = toDateOnly(slot.date);
+    const startMinutes = parseTimeOfDay(slot.startTime);
+
+    return this.prisma.$transaction(
       async (tx) => {
-        await lockForTransaction(tx, `booking:customer:${customerId}`);
+        if (customer.kind === 'registered') {
+          await lockForTransaction(tx, `booking:customer:${customer.id}`);
+        }
         await lockForTransaction(
           tx,
           `booking:date:${formatDateOnly(bookingDate)}`,
         );
 
-        // Only bookings that haven't ended count: past visits never block a
-        // regular customer from booking again.
-        const timeZone = await this.settings.getTimeZone(tx);
-        const activeCount = await tx.bookings.count({
-          where: {
-            customer_id: customerId,
-            ...upcomingActiveBookings(timeZone),
-          },
-        });
-        if (activeCount >= MAX_ACTIVE_BOOKINGS_PER_CUSTOMER) {
-          throw new ConflictException(
-            `ניתן לקבוע עד ${MAX_ACTIVE_BOOKINGS_PER_CUSTOMER} תורים פעילים בלבד`,
+        if (customer.kind === 'registered') {
+          await this.assertCustomerCanBook(
+            tx,
+            customer.id,
+            enforceCustomerLimit,
           );
         }
 
         const service = await tx.services.findUnique({
-          where: { id: dto.serviceId },
+          where: { id: slot.serviceId },
         });
         if (!service) throw new NotFoundException('שירות לא נמצא');
         if (!service.is_active) {
@@ -144,13 +200,13 @@ export class BookingsService {
           tx,
         );
         const isFree = slots.some(
-          (slot) => slot.startTime === dto.startTime && slot.isAvailable,
+          (s) => s.startTime === slot.startTime && s.isAvailable,
         );
         if (!isFree) throw new ConflictException('השעה המבוקשת אינה פנויה');
 
         return tx.bookings.create({
           data: {
-            customer_id: customerId,
+            ...customerColumns(customer),
             service_id: service.id,
             booking_date: bookingDate,
             start_time: minutesToTimeColumn(startMinutes),
@@ -158,7 +214,7 @@ export class BookingsService {
               startMinutes + service.duration_minutes,
             ),
             status: BookingStatus.Active,
-            notes: dto.notes,
+            notes: slot.notes,
             service_price_snapshot: service.price,
             open_day_id: openDay.id,
           },
@@ -170,14 +226,33 @@ export class BookingsService {
       },
       { maxWait: 5_000, timeout: 15_000 },
     );
+  }
 
-    void this.notifications.sendToAdmins(
-      'תור חדש 📅',
-      `${booking.users.full_name} קבע תור ל${booking.services.name} ב-${dto.startTime} (${formatHebrewDate(bookingDate)})`,
-      { bookingId: booking.id },
-    );
+  /**
+   * The customer must exist. With the limit on, they may hold only a few
+   * bookings that haven't ended yet: past visits never block a regular.
+   */
+  private async assertCustomerCanBook(
+    tx: Db,
+    customerId: string,
+    enforceLimit: boolean,
+  ): Promise<void> {
+    const exists = await tx.users.findUnique({
+      where: { id: customerId },
+      select: { id: true },
+    });
+    if (!exists) throw new NotFoundException('משתמש לא נמצא');
+    if (!enforceLimit) return;
 
-    return booking;
+    const timeZone = await this.settings.getTimeZone(tx);
+    const upcomingCount = await tx.bookings.count({
+      where: { customer_id: customerId, ...upcomingActiveBookings(timeZone) },
+    });
+    if (upcomingCount >= MAX_ACTIVE_BOOKINGS_PER_CUSTOMER) {
+      throw new ConflictException(
+        `ניתן לקבוע עד ${MAX_ACTIVE_BOOKINGS_PER_CUSTOMER} תורים פעילים בלבד`,
+      );
+    }
   }
 
   // ─── Cancel ──────────────────────────────────────────────
@@ -186,6 +261,7 @@ export class BookingsService {
    * Customer cancellation. Must be the booking's owner (or an admin) and
    * respect the minimum notice from the business settings.
    * If an admin cancels someone else's booking this way, the customer is told.
+   * Guest bookings have no owner, so only an admin can cancel them.
    */
   async cancelByCustomer(bookingId: string, actor: users): Promise<bookings> {
     const booking = await this.findActiveOrThrow(bookingId);
@@ -213,7 +289,7 @@ export class BookingsService {
 
     void this.notifications.sendToAdmins(
       'ביטול תור ❌',
-      `${booking.users.full_name} ביטל תור ל${booking.services.name}`,
+      `${bookingCustomerName(booking)} ביטל תור ל${booking.services.name}`,
       { bookingId: booking.id },
     );
     if (booking.customer_id !== actor.id) {
@@ -223,7 +299,7 @@ export class BookingsService {
     return cancelled;
   }
 
-  /** Cancellation by the shop. The customer gets a push notification. */
+  /** Cancellation by the shop. A registered customer gets a push notification. */
   async cancelByAdmin(bookingId: string): Promise<bookings> {
     const booking = await this.findActiveOrThrow(bookingId);
     const cancelled = await this.markCancelled(bookingId, 'admin');
@@ -233,6 +309,8 @@ export class BookingsService {
 
   /** Fire-and-forget: a failed push must not fail the cancellation. */
   private notifyCustomerOfCancellation(booking: BookingWithDetails): void {
+    if (!booking.customer_id) return; // guests have no app to notify
+
     const date = formatHebrewDate(booking.booking_date);
     const time = formatTimeOfDay(timeColumnToMinutes(booking.start_time));
 
@@ -286,6 +364,42 @@ export class BookingsService {
       throw error;
     }
   }
+}
+
+// ─── Helpers ─────────────────────────────────────────────────
+
+/** Exactly one of a registered customer or a guest name must be given. */
+function toBookingCustomer(dto: AdminCreateBookingDto): BookingCustomer {
+  if (dto.customerId && dto.guestName) {
+    throw new BadRequestException(
+      'יש לבחור לקוח רשום או להזין שם לקוח מזדמן — לא את שניהם',
+    );
+  }
+  if (dto.customerId) {
+    if (dto.guestPhone) {
+      throw new BadRequestException('טלפון אפשר להזין רק ללקוח מזדמן');
+    }
+    return { kind: 'registered', id: dto.customerId };
+  }
+  if (dto.guestName) {
+    return {
+      kind: 'guest',
+      name: dto.guestName,
+      phone: dto.guestPhone ?? null,
+    };
+  }
+  throw new BadRequestException('יש לבחור לקוח רשום או להזין שם לקוח מזדמן');
+}
+
+/** The booking columns that say who the booking is for. */
+function customerColumns(customer: BookingCustomer) {
+  return customer.kind === 'registered'
+    ? { customer_id: customer.id, guest_name: null, guest_phone: null }
+    : {
+        customer_id: null,
+        guest_name: customer.name,
+        guest_phone: customer.phone,
+      };
 }
 
 /** Date-only value -> "1.5.2026", independent of the server's timezone. */

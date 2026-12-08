@@ -25,6 +25,7 @@ import {
 } from '../common';
 import type { users } from '../generated/prisma/client';
 import { BookingsService } from './bookings.service';
+import { AdminCreateBookingDto } from './dto/admin-create-booking.dto';
 import { CreateBookingDto } from './dto/create-booking.dto';
 
 @ApiTags('bookings')
@@ -61,6 +62,17 @@ export class BookingsController {
   @ApiOperation({ summary: 'קביעת תור' })
   create(@CurrentUser() user: users, @Body() dto: CreateBookingDto) {
     return this.bookingsService.create(user.id, dto);
+  }
+
+  /** Book for a registered customer (customerId) or a walk-in guest (guestName). */
+  @Post('admin')
+  @UseGuards(RolesGuard)
+  @Roles(Role.Admin)
+  @ApiOperation({
+    summary: 'קביעת תור על ידי אדמין — ללקוח רשום או ללקוח מזדמן',
+  })
+  createByAdmin(@Body() dto: AdminCreateBookingDto) {
+    return this.bookingsService.createByAdmin(dto);
   }
 
   /** A customer may cancel only their own booking (admins may cancel any). */

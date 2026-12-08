@@ -54,9 +54,11 @@ export class NotificationsCron {
       const today = nowInTimeZone(timeZone).date;
 
       // The window can cross midnight, so look at today and tomorrow.
+      // Guest bookings (no account) have nobody to notify.
       const candidates = await this.prisma.bookings.findMany({
         where: {
           status: BookingStatus.Active,
+          customer_id: { not: null },
           booking_date: { gte: today, lte: addDays(today, 1) },
         },
         include: { services: { select: { name: true } } },
@@ -72,6 +74,7 @@ export class NotificationsCron {
       });
 
       for (const booking of dueNow) {
+        if (!booking.customer_id) continue;
         await this.notifications.sendToUser(
           booking.customer_id,
           'תזכורת תור 🕐',

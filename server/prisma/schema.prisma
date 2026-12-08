@@ -38,7 +38,8 @@ model blocked_time_ranges {
 
 model bookings {
   id                     String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  customer_id            String     @db.Uuid
+  /// null for a guest booking (see guest_name). Requires prisma/manual-sql/002_guest_bookings.sql.
+  customer_id            String?    @db.Uuid
   service_id             String     @db.Uuid
   booking_date           DateTime   @db.Date
   start_time             DateTime   @db.Time(6)
@@ -51,7 +52,10 @@ model bookings {
   updated_at             DateTime?  @default(now()) @db.Timestamptz(6)
   open_day_id            String?    @db.Uuid
   cancelled_by           String?
-  users                  users      @relation(fields: [customer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  /// Walk-in / phone customer without an account, booked by an admin.
+  guest_name             String?
+  guest_phone            String?
+  users                  users?     @relation(fields: [customer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   open_days              open_days? @relation(fields: [open_day_id], references: [id], onUpdate: NoAction)
   services               services   @relation(fields: [service_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 

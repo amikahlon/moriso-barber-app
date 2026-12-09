@@ -10,6 +10,7 @@ import {
   TextInput,
   TouchableOpacity,
   View,
+  type KeyboardTypeOptions,
 } from "react-native";
 
 import { colors, spacing, typography } from "../../src/constants";
@@ -31,7 +32,7 @@ interface FieldConfig {
   key: TextFieldKey;
   label: string;
   placeholder: string;
-  keyboardType?: TextInput["props"]["keyboardType"];
+  keyboardType?: KeyboardTypeOptions;
   multiline?: boolean;
 }
 

@@ -438,7 +438,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.xxl,
   },
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   card: {
     maxHeight: "92%",

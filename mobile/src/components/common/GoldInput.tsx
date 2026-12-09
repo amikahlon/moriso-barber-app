@@ -4,7 +4,8 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  TextInputProps,
+  type TextInputInstance,
+  type TextInputProps,
   View,
 } from "react-native";
 
@@ -23,7 +24,7 @@ export const GoldInput: React.FC<GoldInputProps> = ({
   ...props
 }) => {
   const [isFocused, setIsFocused] = useState(false);
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<TextInputInstance>(null);
   const {
     onBlur,
     onFocus,

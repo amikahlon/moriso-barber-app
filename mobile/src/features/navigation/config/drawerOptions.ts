@@ -1,5 +1,5 @@
 import { Dimensions } from "react-native";
-import type { DrawerNavigationOptions } from "@react-navigation/drawer";
+import type { DrawerNavigationOptions } from "expo-router/drawer";
 
 const DRAWER_WIDTH = Math.min(Dimensions.get("window").width * 0.68, 300);
 

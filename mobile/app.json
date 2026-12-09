@@ -6,13 +6,7 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
-    "newArchEnabled": true,
     "scheme": "moriso",
-    "splash": {
-      "image": "./assets/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#F3F0EA"
-    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.amikahlon.moriso"
@@ -22,15 +16,29 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#F3F0EA"
       },
-      "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
-      "package": "com.anonymous.moriso"
+      "package": "com.amikahlon.moriso"
     },
     "web": {
       "favicon": "./assets/favicon.png",
       "bundler": "metro"
     },
-    "plugins": ["expo-router"],
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#F3F0EA",
+          "imageWidth": 200,
+          "ios": {
+            "enableFullScreenImage_legacy": true
+          }
+        }
+      ]
+    ],
     "extra": {
       "router": {},
       "eas": {

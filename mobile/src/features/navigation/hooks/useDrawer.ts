@@ -1,5 +1,8 @@
-import { useNavigation } from "@react-navigation/native";
-import type { NavigationProp, ParamListBase } from "@react-navigation/native";
+import { useNavigation } from "expo-router";
+import type {
+  NavigationProp,
+  ParamListBase,
+} from "expo-router/react-navigation";
 
 type MaybeDrawerNavigation = NavigationProp<ParamListBase> & {
   getParent?: () => MaybeDrawerNavigation | undefined;

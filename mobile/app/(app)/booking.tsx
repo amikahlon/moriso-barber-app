@@ -9,9 +9,9 @@ import {
   TouchableOpacity,
   TextInput,
   type LayoutChangeEvent,
+  type ScrollViewInstance,
 } from "react-native";
-import { router } from "expo-router";
-import { useFocusEffect } from "@react-navigation/native";
+import { router, useFocusEffect } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 
 import { ScreenHeader } from "../../src/features/navigation";
@@ -96,7 +96,7 @@ export default function BookingScreen() {
 
   const [notes, setNotes] = React.useState("");
   const [showSuccessOverlay, setShowSuccessOverlay] = React.useState(false);
-  const scrollViewRef = React.useRef<ScrollView | null>(null);
+  const scrollViewRef = React.useRef<ScrollViewInstance>(null);
   const successTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
@@ -642,7 +642,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.3,
   },
   successOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: "rgba(14,14,16,0.72)",
     justifyContent: "center",
     alignItems: "center",

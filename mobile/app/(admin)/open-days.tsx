@@ -792,7 +792,7 @@ const styles = StyleSheet.create({
     fontWeight: typography.weights.medium,
   },
   loadingOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: "rgba(14,14,16,0.26)",
     alignItems: "center",
     justifyContent: "center",

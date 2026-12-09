@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { SettingsModule } from '../settings/settings.module';
 import { BlockedTimesService } from './blocked-times.service';
 import { BookingConflictsService } from './booking-conflicts.service';
+import { CalendarService } from './calendar.service';
 import { CustomDayHoursService } from './custom-day-hours.service';
 import { DefaultHoursService } from './default-hours.service';
 import { OpenDaysService } from './open-days.service';
@@ -23,6 +24,7 @@ import { WorkingHoursService } from './working-hours.service';
     BlockedTimesService,
     WorkingHoursService,
     BookingConflictsService,
+    CalendarService,
     SlotsService,
   ],
   exports: [SlotsService],

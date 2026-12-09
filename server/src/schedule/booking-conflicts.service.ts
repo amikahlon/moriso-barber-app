@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import {
   bookingCustomerName,
   dayOfWeekNumber,
@@ -13,7 +13,7 @@ import type {
   default_hours,
   Prisma,
 } from '../generated/prisma/client';
-import { PrismaService } from '../prisma/prisma.service';
+import { PrismaService, type Db } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import { isWithinAny, type MinuteRange, toMinuteRange } from './time-range';
 import { WorkingHoursService } from './working-hours.service';
@@ -42,8 +42,27 @@ type BookingWithCustomer = Prisma.bookingsGetPayload<{
 }>;
 
 /**
+ * 409 for a change that needs the admin's explicit OK. Same body shape as
+ * every other 409 (`message.message`), plus `message.conflictingBookings`.
+ */
+export function confirmationRequired(
+  conflictingBookings: ConflictingBooking[],
+): ConflictException {
+  return new ConflictException({
+    statusCode: 409,
+    error: 'Conflict',
+    message: `יש ${conflictingBookings.length} תורים שיישארו מחוץ לשעות העבודה. לאישור, שלח שוב עם confirmConflicts: true`,
+    conflictingBookings,
+  });
+}
+
+/**
  * Finds upcoming bookings that a schedule change runs into, so the admin
  * can deal with them. It only reports: nothing is cancelled automatically.
+ *
+ * Every method takes an optional `db`: pass the transaction client so the
+ * check sees exactly what the change will see (and doesn't use a second
+ * connection while the transaction holds one).
  */
 @Injectable()
 export class BookingConflictsService {
@@ -57,10 +76,23 @@ export class BookingConflictsService {
   async overlapping(
     date: Date,
     range: MinuteRange,
+    db: Db = this.prisma,
   ): Promise<ConflictingBooking[]> {
-    const bookings = await this.findUpcoming({ booking_date: date });
+    const bookings = await this.findUpcoming({ booking_date: date }, db);
     return bookings
       .filter((booking) => overlaps(range, booking))
+      .map(toConflictingBooking);
+  }
+
+  /** Bookings on `date` that would not fit inside `workingHours`. */
+  async outsideHours(
+    date: Date,
+    workingHours: MinuteRange[],
+    db: Db = this.prisma,
+  ): Promise<ConflictingBooking[]> {
+    const bookings = await this.findUpcoming({ booking_date: date }, db);
+    return bookings
+      .filter((booking) => !isWithinAny(toMinuteRange(booking), workingHours))
       .map(toConflictingBooking);
   }
 
@@ -72,18 +104,20 @@ export class BookingConflictsService {
    */
   async afterRemovingDefaultHours(
     removed: default_hours,
+    db: Db = this.prisma,
   ): Promise<ConflictingBooking[]> {
     const weekday = removed.day_of_week;
     if (weekday === null) return [];
 
-    const remainingHours = await this.prisma.default_hours.findMany({
+    const remainingHours = await db.default_hours.findMany({
       where: { day_of_week: weekday, id: { not: removed.id } },
     });
 
-    const onThatWeekday = (await this.findUpcoming({})).filter(
+    const onThatWeekday = (await this.findUpcoming({}, db)).filter(
       (booking) => dayOfWeekNumber(booking.booking_date) === weekday,
     );
-    const daysWithCustomHours = await this.datesWithCustomHours(
+    const daysWithCustomHours = await datesWithCustomHours(
+      db,
       onThatWeekday.map((booking) => booking.booking_date),
     );
     const usingDefaultHours = onThatWeekday.filter(
@@ -104,20 +138,27 @@ export class BookingConflictsService {
    */
   async afterRemovingCustomHours(
     removed: custom_day_hours,
+    db: Db = this.prisma,
   ): Promise<ConflictingBooking[]> {
-    const openDay = await this.prisma.open_days.findUnique({
+    const openDay = await db.open_days.findUnique({
       where: { id: removed.open_day_id },
       include: { custom_day_hours: true },
     });
     if (!openDay) return [];
 
-    const remainingHours = await this.workingHours.forOpenDay({
-      date: openDay.date,
-      custom_day_hours: openDay.custom_day_hours.filter(
-        (hours) => hours.id !== removed.id,
-      ),
-    });
-    const bookings = await this.findUpcoming({ booking_date: openDay.date });
+    const remainingHours = await this.workingHours.forOpenDay(
+      {
+        date: openDay.date,
+        custom_day_hours: openDay.custom_day_hours.filter(
+          (hours) => hours.id !== removed.id,
+        ),
+      },
+      db,
+    );
+    const bookings = await this.findUpcoming(
+      { booking_date: openDay.date },
+      db,
+    );
 
     return lostHours(
       bookings,
@@ -128,27 +169,31 @@ export class BookingConflictsService {
 
   private async findUpcoming(
     where: Prisma.bookingsWhereInput,
+    db: Db,
   ): Promise<BookingWithCustomer[]> {
-    const timeZone = await this.settings.getTimeZone();
-    return this.prisma.bookings.findMany({
+    const timeZone = await this.settings.getTimeZone(db);
+    return db.bookings.findMany({
       where: { ...where, ...upcomingActiveBookings(timeZone) },
       include: WITH_CUSTOMER_NAME,
       orderBy: [{ booking_date: 'asc' }, { start_time: 'asc' }],
     });
   }
-
-  /** Dates (as ms timestamps) among `dates` whose open day has custom hours. */
-  private async datesWithCustomHours(dates: Date[]): Promise<Set<number>> {
-    if (dates.length === 0) return new Set();
-    const days = await this.prisma.open_days.findMany({
-      where: { date: { in: dates }, custom_day_hours: { some: {} } },
-      select: { date: true },
-    });
-    return new Set(days.map((day) => day.date.getTime()));
-  }
 }
 
 // ─── Helpers ─────────────────────────────────────────────────
+
+/** Dates (as ms timestamps) among `dates` whose open day has custom hours. */
+async function datesWithCustomHours(
+  db: Db,
+  dates: Date[],
+): Promise<Set<number>> {
+  if (dates.length === 0) return new Set();
+  const days = await db.open_days.findMany({
+    where: { date: { in: dates }, custom_day_hours: { some: {} } },
+    select: { date: true },
+  });
+  return new Set(days.map((day) => day.date.getTime()));
+}
 
 function overlaps(range: MinuteRange, booking: BookingWithCustomer): boolean {
   const { start, end } = toMinuteRange(booking);

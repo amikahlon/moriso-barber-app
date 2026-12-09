@@ -25,6 +25,17 @@ export class SettingsService {
     return resolveTimeZone(settings?.timezone, this.logger);
   }
 
+  /**
+   * The admin's "online booking" switch. While it is off, customers can't
+   * book (the admin still can). Never set counts as on.
+   */
+  async isOnlineBookingOpen(db: Db = this.prisma): Promise<boolean> {
+    const settings = await db.business_settings.findFirst({
+      select: { is_booking_enabled: true },
+    });
+    return settings?.is_booking_enabled !== false;
+  }
+
   async upsert(dto: UpdateSettingsDto): Promise<business_settings> {
     const fields = {
       slot_interval_minutes: dto.slotIntervalMinutes,

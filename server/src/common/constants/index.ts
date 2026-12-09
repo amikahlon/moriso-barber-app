@@ -28,3 +28,6 @@ export const FULL_NAME_MAX_LENGTH = 100;
 
 /** Birthday greetings go out at this hour (business timezone). */
 export const BIRTHDAY_GREETING_HOUR = 10;
+
+/** Longest date range (inclusive, in days) a calendar/range query may ask for. */
+export const MAX_DATE_RANGE_DAYS = 62;

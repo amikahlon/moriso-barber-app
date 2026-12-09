@@ -1,17 +1,24 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsInt, IsOptional, Max, Min } from 'class-validator';
+import { ApiProperty } from '@nestjs/swagger';
+import { IsInt, Max, Min } from 'class-validator';
 import { IsTimeOfDay } from '../../common';
 
+const DAY_OF_WEEK_MESSAGE = 'יש לבחור יום בשבוע (1=ראשון ... 7=שבת)';
+
 export class CreateDefaultHoursDto {
-  @ApiPropertyOptional({
+  /**
+   * Required: default hours always belong to one weekday. (Rows without a
+   * weekday never applied to any day, so they are no longer accepted.)
+   */
+  @ApiProperty({
     example: 6,
-    description: '1=ראשון, 7=שבת, null=כל יום',
+    minimum: 1,
+    maximum: 7,
+    description: '1=ראשון ... 7=שבת',
   })
-  @IsOptional()
-  @IsInt()
-  @Min(1)
-  @Max(7)
-  dayOfWeek?: number;
+  @IsInt({ message: DAY_OF_WEEK_MESSAGE })
+  @Min(1, { message: DAY_OF_WEEK_MESSAGE })
+  @Max(7, { message: DAY_OF_WEEK_MESSAGE })
+  dayOfWeek!: number;
 
   @ApiProperty({ example: '08:00' })
   @IsTimeOfDay()

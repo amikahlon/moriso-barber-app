@@ -8,7 +8,6 @@ import {
 import {
   bookingCustomerName,
   BookingStatus,
-  formatDateOnly,
   formatTimeOfDay,
   MAX_ACTIVE_BOOKINGS_PER_CUSTOMER,
   minutesToTimeColumn,
@@ -19,17 +18,24 @@ import {
   upcomingActiveBookings,
   zonedTimeToInstant,
   type CancelledBy,
+  type DateRange,
 } from '../common';
 import { Prisma, type bookings, type users } from '../generated/prisma/client';
 import { NotificationsService } from '../notifications/notifications.service';
 import {
+  lockDay,
   lockForTransaction,
   PrismaService,
+  TRANSACTION_OPTIONS,
   type Db,
 } from '../prisma/prisma.service';
 import { SlotsService } from '../schedule/slots.service';
 import { resolveTimeZone, SettingsService } from '../settings/settings.service';
-import { AdminCreateBookingDto } from './dto/admin-create-booking.dto';
+import {
+  ADMIN_BOOKING_STEP_MINUTES,
+  AdminCreateBookingDto,
+  STEP_MESSAGE,
+} from './dto/admin-create-booking.dto';
 import { CreateBookingDto } from './dto/create-booking.dto';
 
 const ORDER_BY_DATE_AND_TIME: Prisma.bookingsOrderByWithRelationInput[] = [
@@ -52,12 +58,22 @@ type BookingCustomer =
   | { kind: 'registered'; id: string }
   | { kind: 'guest'; name: string; phone: string | null };
 
+/**
+ * Who is making the booking. Only a customer's own booking is subject to the
+ * online-booking switch and the per-customer limit; the admin's is not.
+ */
+type BookedBy = 'customer' | 'admin';
+
 interface BookingRequest {
   customer: BookingCustomer;
   slot: CreateBookingDto;
-  /** Customers are limited to a few upcoming bookings; the admin is not. */
-  enforceCustomerLimit: boolean;
+  bookedBy: BookedBy;
+  /** Admin only: this booking's length instead of the service's. */
+  durationMinutes?: number;
 }
+
+export const ONLINE_BOOKING_CLOSED_MESSAGE =
+  'קביעת תורים באפליקציה סגורה כרגע. לתיאום תור אפשר לפנות למספרה';
 
 @Injectable()
 export class BookingsService {
@@ -70,8 +86,12 @@ export class BookingsService {
 
   // ─── Queries ─────────────────────────────────────────────
 
-  findAll(): Promise<bookings[]> {
+  /** All bookings (any status), or only those inside `range` when given. */
+  findAll(range: DateRange | null = null): Promise<bookings[]> {
     return this.prisma.bookings.findMany({
+      where: range
+        ? { booking_date: { gte: range.from, lte: range.to } }
+        : undefined,
       orderBy: ORDER_BY_DATE_AND_TIME,
       include: {
         users: {
@@ -110,7 +130,7 @@ export class BookingsService {
     const booking = await this.book({
       customer: { kind: 'registered', id: customerId },
       slot: dto,
-      enforceCustomerLimit: true,
+      bookedBy: 'customer',
     });
 
     void this.notifications.sendToAdmins(
@@ -125,14 +145,20 @@ export class BookingsService {
   /**
    * The admin books for a registered customer (who gets a push notification)
    * or for a guest without an account (a typed name, optional phone).
-   * Same slot rules as a customer booking, without the per-customer limit.
+   * The admin may start at any 5-minute mark and set a custom length
+   * (`durationMinutes`); the booking must still fit in working hours and
+   * overlap no block or booking. No per-customer limit.
    */
   async createByAdmin(dto: AdminCreateBookingDto): Promise<bookings> {
+    if (parseTimeOfDay(dto.startTime) % ADMIN_BOOKING_STEP_MINUTES !== 0) {
+      throw new BadRequestException(`שעת ההתחלה חייבת להיות ${STEP_MESSAGE}`);
+    }
     const customer = toBookingCustomer(dto);
     const booking = await this.book({
       customer,
       slot: dto,
-      enforceCustomerLimit: false,
+      bookedBy: 'admin',
+      durationMinutes: dto.durationMinutes,
     });
 
     if (customer.kind === 'registered') {
@@ -149,83 +175,103 @@ export class BookingsService {
   }
 
   /**
-   * Checks the slot and saves the booking.
+   * Checks the slot and saves the booking. A customer's own booking is
+   * refused (403) while online booking is switched off.
    *
    * All checks and the insert run in one transaction holding locks on the
-   * customer (registered only) and the day, so two simultaneous requests
-   * cannot grab the same slot or push a customer past the limit. Locks are
-   * always taken in the same order, so they cannot deadlock.
+   * customer (registered only) and the day (see `lockDay`), so two
+   * simultaneous requests cannot grab the same slot or push a customer past
+   * the limit, and a schedule change cannot slip in between the check and
+   * the insert. Locks are always taken in the same order, so they cannot
+   * deadlock.
    */
-  private async book({ customer, slot, enforceCustomerLimit }: BookingRequest) {
+  private async book({
+    customer,
+    slot,
+    bookedBy,
+    durationMinutes,
+  }: BookingRequest) {
     const bookingDate = toDateOnly(slot.date);
     const startMinutes = parseTimeOfDay(slot.startTime);
 
-    return this.prisma.$transaction(
-      async (tx) => {
-        if (customer.kind === 'registered') {
-          await lockForTransaction(tx, `booking:customer:${customer.id}`);
-        }
-        await lockForTransaction(
+    return this.prisma.$transaction(async (tx) => {
+      if (
+        bookedBy === 'customer' &&
+        !(await this.settings.isOnlineBookingOpen(tx))
+      ) {
+        throw new ForbiddenException(ONLINE_BOOKING_CLOSED_MESSAGE);
+      }
+
+      if (customer.kind === 'registered') {
+        await lockForTransaction(tx, `booking:customer:${customer.id}`);
+      }
+      await lockDay(tx, bookingDate);
+
+      if (customer.kind === 'registered') {
+        await this.assertCustomerCanBook(
           tx,
-          `booking:date:${formatDateOnly(bookingDate)}`,
+          customer.id,
+          bookedBy === 'customer',
         );
+      }
 
-        if (customer.kind === 'registered') {
-          await this.assertCustomerCanBook(
-            tx,
-            customer.id,
-            enforceCustomerLimit,
-          );
-        }
+      const service = await tx.services.findUnique({
+        where: { id: slot.serviceId },
+      });
+      if (!service) throw new NotFoundException('שירות לא נמצא');
+      if (!service.is_active) {
+        throw new BadRequestException('השירות אינו פעיל');
+      }
 
-        const service = await tx.services.findUnique({
-          where: { id: slot.serviceId },
-        });
-        if (!service) throw new NotFoundException('שירות לא נמצא');
-        if (!service.is_active) {
-          throw new BadRequestException('השירות אינו פעיל');
-        }
+      const openDay = await tx.open_days.findUnique({
+        where: { date: bookingDate },
+        select: { id: true },
+      });
+      if (!openDay) {
+        throw new BadRequestException('היום לא פתוח לקביעת תורים');
+      }
 
-        const openDay = await tx.open_days.findUnique({
-          where: { date: bookingDate },
-          select: { id: true },
-        });
-        if (!openDay) {
-          throw new BadRequestException('היום לא פתוח לקביעת תורים');
-        }
-
+      const range = {
+        start: startMinutes,
+        end: startMinutes + (durationMinutes ?? service.duration_minutes),
+      };
+      if (bookedBy === 'customer') {
+        // Customers book only the times they were offered (the slot grid).
         const slots = await this.slots.getSlots(
           bookingDate,
           service.duration_minutes,
           tx,
         );
-        const isFree = slots.some(
+        const isOffered = slots.some(
           (s) => s.startTime === slot.startTime && s.isAvailable,
         );
-        if (!isFree) throw new ConflictException('השעה המבוקשת אינה פנויה');
+        if (!isOffered) {
+          throw new ConflictException('השעה המבוקשת אינה פנויה');
+        }
+      } else if (!(await this.slots.isRangeFree(bookingDate, range, tx))) {
+        throw new ConflictException(
+          'הזמן המבוקש אינו פנוי — הוא מחוץ לשעות העבודה, חסום, תפוס או שכבר עבר',
+        );
+      }
 
-        return tx.bookings.create({
-          data: {
-            ...customerColumns(customer),
-            service_id: service.id,
-            booking_date: bookingDate,
-            start_time: minutesToTimeColumn(startMinutes),
-            end_time: minutesToTimeColumn(
-              startMinutes + service.duration_minutes,
-            ),
-            status: BookingStatus.Active,
-            notes: slot.notes,
-            service_price_snapshot: service.price,
-            open_day_id: openDay.id,
-          },
-          include: {
-            users: { select: { full_name: true } },
-            services: { select: { name: true } },
-          },
-        });
-      },
-      { maxWait: 5_000, timeout: 15_000 },
-    );
+      return tx.bookings.create({
+        data: {
+          ...customerColumns(customer),
+          service_id: service.id,
+          booking_date: bookingDate,
+          start_time: minutesToTimeColumn(range.start),
+          end_time: minutesToTimeColumn(range.end),
+          status: BookingStatus.Active,
+          notes: slot.notes,
+          service_price_snapshot: service.price,
+          open_day_id: openDay.id,
+        },
+        include: {
+          users: { select: { full_name: true } },
+          services: { select: { name: true } },
+        },
+      });
+    }, TRANSACTION_OPTIONS);
   }
 
   /**

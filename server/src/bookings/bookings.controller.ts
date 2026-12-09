@@ -20,8 +20,10 @@ import {
   ParseDateOnlyPipe,
   ParseUuidPipe,
   Role,
+  MAX_DATE_RANGE_DAYS,
   Roles,
   RolesGuard,
+  toDateRange,
 } from '../common';
 import type { users } from '../generated/prisma/client';
 import { BookingsService } from './bookings.service';
@@ -38,9 +40,17 @@ export class BookingsController {
   @Get()
   @UseGuards(RolesGuard)
   @Roles(Role.Admin)
-  @ApiOperation({ summary: 'כל התורים — אדמין בלבד' })
-  findAll() {
-    return this.bookingsService.findAll();
+  @ApiOperation({
+    summary: 'כל התורים — אדמין בלבד',
+    description: `בלי from/to — כל התורים. עם from ו-to — רק התורים בטווח (כל הסטטוסים, עד ${MAX_DATE_RANGE_DAYS} ימים).`,
+  })
+  @ApiQuery({ name: 'from', required: false, example: '2026-05-01' })
+  @ApiQuery({ name: 'to', required: false, example: '2026-05-07' })
+  findAll(
+    @Query('from', new ParseDateOnlyPipe({ optional: true })) from?: Date,
+    @Query('to', new ParseDateOnlyPipe({ optional: true })) to?: Date,
+  ) {
+    return this.bookingsService.findAll(toDateRange(from, to));
   }
 
   @Get('by-date')
@@ -59,7 +69,11 @@ export class BookingsController {
   }
 
   @Post()
-  @ApiOperation({ summary: 'קביעת תור' })
+  @ApiOperation({
+    summary: 'קביעת תור',
+    description:
+      '403 כשקביעת התורים באפליקציה כבויה בהגדרות העסק (isBookingEnabled=false).',
+  })
   create(@CurrentUser() user: users, @Body() dto: CreateBookingDto) {
     return this.bookingsService.create(user.id, dto);
   }
@@ -70,6 +84,9 @@ export class BookingsController {
   @Roles(Role.Admin)
   @ApiOperation({
     summary: 'קביעת תור על ידי אדמין — ללקוח רשום או ללקוח מזדמן',
+    description:
+      'המנהל יכול להתחיל בכל שעה בקפיצות של 5 דקות (לא רק שעות הרשת), ולקבוע משך מותאם לתור (durationMinutes). ' +
+      'התור חייב להיות בתוך שעות העבודה, לא על חסימה ולא חופף לתור אחר (אחרת 409). המחיר נשאר מחיר השירות.',
   })
   createByAdmin(@Body() dto: AdminCreateBookingDto) {
     return this.bookingsService.createByAdmin(dto);

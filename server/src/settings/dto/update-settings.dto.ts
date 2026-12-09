@@ -49,7 +49,12 @@ export class UpdateSettingsDto {
   @IsString()
   phone?: string;
 
-  @ApiPropertyOptional({ example: true })
+  @ApiPropertyOptional({
+    example: true,
+    description:
+      'קביעת תורים אונליין. false — לקוחות לא יכולים לקבוע (ולא רואים שעות פנויות); ' +
+      'המנהל עדיין יכול לקבוע, ותורים קיימים וביטולים לא מושפעים.',
+  })
   @IsOptional()
   @IsBoolean()
   isBookingEnabled?: boolean;

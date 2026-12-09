@@ -1,5 +1,6 @@
 export * from './constants';
 export * from './time/time.utils';
+export * from './time/date-range';
 export { upcomingActiveBookings } from './queries/booking-filters';
 export { bookingCustomerName } from './bookings/booking-customer';
 export { CurrentUser } from './decorators/current-user.decorator';

@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaPg } from '@prisma/adapter-pg';
+import { formatDateOnly } from '../common/time/time.utils';
 import type { EnvironmentVariables } from '../config/env.validation';
 import { Prisma, PrismaClient } from '../generated/prisma/client';
 import { buildPoolConfig } from './pool-config';
@@ -57,11 +58,47 @@ export class PrismaService
   }
 }
 
+/** Options for the app's write transactions (they may wait on advisory locks). */
+export const TRANSACTION_OPTIONS = { maxWait: 5_000, timeout: 15_000 } as const;
+
 /**
  * Takes a Postgres advisory lock that is held until the surrounding
  * transaction ends. Concurrent requests using the same key wait their turn.
+ * A `shared` lock only waits for exclusive holders of the same key.
  * Must be called with a transaction client.
  */
-export async function lockForTransaction(tx: Db, key: string): Promise<void> {
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(${ADVISORY_LOCK_NAMESPACE}::int, hashtext(${key}))`;
+export async function lockForTransaction(
+  tx: Db,
+  key: string,
+  { shared = false }: { shared?: boolean } = {},
+): Promise<void> {
+  if (shared) {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(${ADVISORY_LOCK_NAMESPACE}::int, hashtext(${key}))`;
+  } else {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${ADVISORY_LOCK_NAMESPACE}::int, hashtext(${key}))`;
+  }
+}
+
+/**
+ * The default weekly hours apply to many days at once. Day work takes this
+ * lock shared (days don't block each other); changing the default hours
+ * takes it exclusively, so it waits for in-flight day work and holds off new.
+ */
+export function lockDefaultHours(
+  tx: Db,
+  { shared }: { shared: boolean },
+): Promise<void> {
+  return lockForTransaction(tx, 'schedule:default-hours', { shared });
+}
+
+/**
+ * Serializes everything that reads or changes one calendar day: creating a
+ * booking, opening/closing the day, and changing its hours or blocks.
+ *
+ * Lock order, everywhere: customer -> default hours -> day. A fixed order
+ * means two transactions can never wait on each other (no deadlock).
+ */
+export async function lockDay(tx: Db, date: Date): Promise<void> {
+  await lockDefaultHours(tx, { shared: true });
+  await lockForTransaction(tx, `booking:date:${formatDateOnly(date)}`);
 }

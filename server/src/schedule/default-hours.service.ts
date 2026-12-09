@@ -3,16 +3,23 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { minutesToTimeColumn } from '../common';
 import type { default_hours } from '../generated/prisma/client';
-import { PrismaService } from '../prisma/prisma.service';
+import {
+  lockDefaultHours,
+  PrismaService,
+  TRANSACTION_OPTIONS,
+} from '../prisma/prisma.service';
 import {
   BookingConflictsService,
   type WithConflictingBookings,
 } from './booking-conflicts.service';
 import { CreateDefaultHoursDto } from './dto/create-default-hours.dto';
-import { overlapsAny, parseMinuteRange } from './time-range';
+import { overlapsAny, parseMinuteRange, toTimeColumns } from './time-range';
 
+/**
+ * The weekly hours. Changes take the default-hours lock exclusively: they
+ * wait for bookings in progress and hold new ones until they commit.
+ */
 @Injectable()
 export class DefaultHoursService {
   constructor(
@@ -28,24 +35,24 @@ export class DefaultHoursService {
 
   async create(dto: CreateDefaultHoursDto): Promise<default_hours> {
     const range = parseMinuteRange(dto.startTime, dto.endTime);
-    const dayOfWeek = dto.dayOfWeek ?? null;
+    const { dayOfWeek } = dto;
 
-    const sameDayHours = await this.prisma.default_hours.findMany({
-      where: { day_of_week: dayOfWeek },
-    });
-    if (overlapsAny(range, sameDayHours)) {
-      throw new ConflictException(
-        `קיימת חפיפה עם טווח שעות קיים ביום ${dayOfWeek ?? 'גלובלי'}`,
-      );
-    }
+    return this.prisma.$transaction(async (tx) => {
+      await lockDefaultHours(tx, { shared: false });
 
-    return this.prisma.default_hours.create({
-      data: {
-        day_of_week: dayOfWeek,
-        start_time: minutesToTimeColumn(range.start),
-        end_time: minutesToTimeColumn(range.end),
-      },
-    });
+      const sameDayHours = await tx.default_hours.findMany({
+        where: { day_of_week: dayOfWeek },
+      });
+      if (overlapsAny(range, sameDayHours)) {
+        throw new ConflictException(
+          `קיימת חפיפה עם טווח שעות קיים ביום ${dayOfWeek}`,
+        );
+      }
+
+      return tx.default_hours.create({
+        data: { day_of_week: dayOfWeek, ...toTimeColumns(range) },
+      });
+    }, TRANSACTION_OPTIONS);
   }
 
   /**
@@ -53,15 +60,17 @@ export class DefaultHoursService {
    * outside working hours are listed in `conflictingBookings`.
    */
   async remove(id: string): Promise<WithConflictingBookings> {
-    const existing = await this.prisma.default_hours.findUnique({
-      where: { id },
-    });
-    if (!existing) throw new NotFoundException('שעות ברירת מחדל לא נמצאו');
+    return this.prisma.$transaction(async (tx) => {
+      await lockDefaultHours(tx, { shared: false });
 
-    const conflictingBookings =
-      await this.conflicts.afterRemovingDefaultHours(existing);
-    await this.prisma.default_hours.delete({ where: { id } });
+      const existing = await tx.default_hours.findUnique({ where: { id } });
+      if (!existing) throw new NotFoundException('שעות ברירת מחדל לא נמצאו');
 
-    return { conflictingBookings };
+      const conflictingBookings =
+        await this.conflicts.afterRemovingDefaultHours(existing, tx);
+      await tx.default_hours.delete({ where: { id } });
+
+      return { conflictingBookings };
+    }, TRANSACTION_OPTIONS);
   }
 }

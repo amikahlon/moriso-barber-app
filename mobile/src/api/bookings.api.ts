@@ -1,5 +1,5 @@
 import { apiClient } from "./client";
-import type { Booking, CreateBookingDto } from "../types";
+import type { AdminCreateBookingDto, Booking, CreateBookingDto } from "../types";
 
 interface RawBookingService {
   id?: string;
@@ -17,7 +17,9 @@ interface RawBookingUser {
 
 interface RawBooking {
   id?: string;
-  customer_id?: string;
+  customer_id?: string | null;
+  guest_name?: string | null;
+  guest_phone?: string | null;
   service_id?: string;
   booking_date?: string;
   start_time?: string;
@@ -96,6 +98,8 @@ const mapBooking = (raw: RawBooking): Booking => {
     status: isBookingStatus(raw.status) ? raw.status : "active",
     notes: raw.notes ?? undefined,
     servicePriceSnapshot: Number.isFinite(priceSnapshot) ? priceSnapshot : 0,
+    guestName: raw.guest_name ?? undefined,
+    guestPhone: raw.guest_phone ?? undefined,
     service: service
       ? {
           id: readString(service.id),
@@ -128,6 +132,18 @@ export const bookingsApi = {
       `/bookings/by-date?date=${encodeURIComponent(date)}`,
     );
     return normalizeBookingsResponse(data).map(mapBooking);
+  },
+
+  /** Admin: every booking (all statuses) from `from` to `to`, at most 62 days. */
+  getRange: async (from: string, to: string): Promise<Booking[]> => {
+    const { data } = await apiClient.get<RawBookingsResponse>("/bookings", { params: { from, to } });
+    return normalizeBookingsResponse(data).map(mapBooking);
+  },
+
+  /** Admin: book for a registered customer or a guest. */
+  createByAdmin: async (dto: AdminCreateBookingDto): Promise<Booking> => {
+    const { data } = await apiClient.post<RawBooking>("/bookings/admin", dto);
+    return mapBooking(data);
   },
 
   create: async (dto: CreateBookingDto): Promise<Booking> => {

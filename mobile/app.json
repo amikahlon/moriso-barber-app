@@ -4,7 +4,7 @@
     "slug": "moriso",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/new/new-icon.png",
     "userInterfaceStyle": "light",
     "scheme": "moriso",
     "ios": {
@@ -13,14 +13,14 @@
     },
     "android": {
       "adaptiveIcon": {
-        "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#F3F0EA"
+        "foregroundImage": "./assets/new/new-adaptive-icon.png",
+        "backgroundColor": "#F5E9E1"
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.amikahlon.moriso"
     },
     "web": {
-      "favicon": "./assets/favicon.png",
+      "favicon": "./assets/new/new-favicon.png",
       "bundler": "metro"
     },
     "plugins": [
@@ -29,15 +29,13 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/splash-icon.png",
+          "image": "./assets/splash-logo.png",
           "resizeMode": "contain",
-          "backgroundColor": "#F3F0EA",
-          "imageWidth": 200,
-          "ios": {
-            "enableFullScreenImage_legacy": true
-          }
+          "backgroundColor": "#F7F2EC",
+          "imageWidth": 180
         }
-      ]
+      ],
+      "expo-image"
     ],
     "extra": {
       "router": {},

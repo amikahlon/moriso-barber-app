@@ -28,6 +28,13 @@ const parseBookingDateTime = (
   return new Date(year, month - 1, day, hours || 0, minutes || 0, 0, 0);
 };
 
+// Hoisted: building an Intl formatter is costly on Hermes, and this runs per booking row.
+const bookingDateFormat = new Intl.DateTimeFormat("he-IL", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+});
+
 export const formatBookingDate = (bookingDate: string | null | undefined) => {
   const date = parseBookingDateTime(bookingDate, "12:00");
 
@@ -35,11 +42,7 @@ export const formatBookingDate = (bookingDate: string | null | undefined) => {
     return UNAVAILABLE_DATE_LABEL;
   }
 
-  return date.toLocaleDateString("he-IL", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-  });
+  return bookingDateFormat.format(date);
 };
 
 export const isUpcomingBooking = (booking: Booking, now = new Date()) => {

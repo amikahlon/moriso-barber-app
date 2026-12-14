@@ -23,6 +23,7 @@ export interface BookingUser {
 
 export interface Booking {
   id: string;
+  /** Empty for a guest booked by the admin (no account). */
   customerId: string;
   serviceId: string;
   bookingDate: string;
@@ -35,6 +36,9 @@ export interface Booking {
     | "cancelled_by_admin";
   notes?: string;
   servicePriceSnapshot: number;
+  /** A walk-in or phone customer the admin booked without an account. */
+  guestName?: string;
+  guestPhone?: string;
   user?: BookingUser;
   service?: Service;
 }
@@ -45,3 +49,14 @@ export interface CreateBookingDto {
   startTime: string;
   notes?: string;
 }
+
+/**
+ * The admin books for exactly one of a registered customer (`customerId`) or
+ * a guest (`guestName`, optional `guestPhone`). The start may be any 5-minute
+ * mark and `durationMinutes` may shorten or lengthen this one booking (the
+ * price stays the service's).
+ */
+export type AdminCreateBookingDto = CreateBookingDto & { durationMinutes?: number } & (
+    | { customerId: string; guestName?: never; guestPhone?: never }
+    | { customerId?: never; guestName: string; guestPhone?: string }
+  );

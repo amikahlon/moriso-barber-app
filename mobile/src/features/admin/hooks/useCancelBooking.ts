@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { bookingsApi } from "../../../api";
+import { adminKeys } from "../constants/queryKeys";
 
 export const useCancelBooking = () => {
   const queryClient = useQueryClient();
@@ -8,12 +9,8 @@ export const useCancelBooking = () => {
   return useMutation({
     mutationFn: (bookingId: string) => bookingsApi.cancelByAdmin(bookingId),
     onSuccess: () => {
-      void queryClient.invalidateQueries({
-        queryKey: ["admin-bookings"],
-      });
-      void queryClient.invalidateQueries({
-        queryKey: ["admin-stats"],
-      });
+      void queryClient.invalidateQueries({ queryKey: adminKeys.bookings });
+      void queryClient.invalidateQueries({ queryKey: adminKeys.calendar });
     },
   });
 };

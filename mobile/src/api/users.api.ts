@@ -9,6 +9,8 @@ export interface AdminUser {
   notes?: string;
   createdAt: string;
   birthDate?: string;
+  /** Punches on the punch card; undefined on a server without punch cards. */
+  punchCount?: number;
 }
 
 interface RawUser {
@@ -20,6 +22,7 @@ interface RawUser {
   notes: string | null;
   created_at: string;
   birth_date: string | null;
+  punch_count?: number;
 }
 
 const mapUser = (raw: RawUser): AdminUser => ({
@@ -31,6 +34,7 @@ const mapUser = (raw: RawUser): AdminUser => ({
   notes: raw.notes ?? undefined,
   createdAt: raw.created_at,
   birthDate: raw.birth_date ?? undefined,
+  punchCount: raw.punch_count,
 });
 
 export const usersApi = {

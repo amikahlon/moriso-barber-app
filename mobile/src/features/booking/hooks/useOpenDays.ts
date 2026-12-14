@@ -6,10 +6,12 @@ import {
 } from "../../../utils/calendar";
 import { bookingQueryKeys } from "../constants/queryKeys";
 
-export const useOpenDays = () => {
+/** `enabled: false` skips the request (open days need a signed-in customer). */
+export const useOpenDays = ({ enabled = true }: { enabled?: boolean } = {}) => {
   return useQuery({
     queryKey: bookingQueryKeys.openDays,
     queryFn: scheduleApi.getOpenDays,
+    enabled,
     select: (openDays) => {
       const todayKey = normalizeDateKey(new Date());
 
@@ -26,6 +28,6 @@ export const useOpenDays = () => {
     refetchOnMount: "always",
     refetchOnWindowFocus: "always",
     refetchOnReconnect: true,
-    refetchInterval: 60 * 1000,
+    refetchInterval: enabled ? 60 * 1000 : false,
   });
 };

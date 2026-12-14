@@ -8,6 +8,8 @@ declare module "axios" {
   export interface AxiosRequestConfig {
     skipAuth?: boolean;
     skipUnauthorizedHandler?: boolean;
+    /** Set on the one retry after a session refresh, so a second 401 never loops. */
+    retriedAfterRefresh?: boolean;
   }
 }
 
@@ -67,6 +69,13 @@ apiClient.interceptors.response.use(
         return Promise.reject(error);
       }
 
+      // Already refreshed once and still refused: the session is not the problem, so sign out.
+      if (error.config?.retriedAfterRefresh) {
+        await clearStoredSupabaseSession();
+        await triggerUnauthorizedHandler();
+        return Promise.reject(error);
+      }
+
       try {
         const {
           data: { session },
@@ -76,6 +85,7 @@ apiClient.interceptors.response.use(
         if (!refreshError && session && error.config) {
           error.config.headers = error.config.headers ?? {};
           error.config.headers.Authorization = `Bearer ${session.access_token}`;
+          error.config.retriedAfterRefresh = true;
           return apiClient.request(error.config);
         }
 
@@ -90,6 +100,7 @@ apiClient.interceptors.response.use(
 
         await clearStoredSupabaseSession();
         await triggerUnauthorizedHandler();
+        return Promise.reject(error);
       } catch (refreshError) {
         if (isInvalidRefreshTokenError(refreshError)) {
           await clearStoredSupabaseSession();

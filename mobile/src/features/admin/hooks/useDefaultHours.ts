@@ -1,10 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { scheduleApi } from "../../../api/schedule.api";
+import { adminKeys } from "../constants/queryKeys";
 
-const QUERY_KEY = ["admin-default-hours"] as const;
+const QUERY_KEY = adminKeys.defaultHours;
 
 export const useDefaultHours = () => {
   const queryClient = useQueryClient();
+
+  // The weekly hours are every default day's working hours, so the calendar changes too.
+  const invalidate = () => {
+    void queryClient.invalidateQueries({ queryKey: QUERY_KEY });
+    void queryClient.invalidateQueries({ queryKey: adminKeys.calendar });
+  };
 
   const query = useQuery({
     queryKey: QUERY_KEY,
@@ -18,16 +25,12 @@ export const useDefaultHours = () => {
       startTime: string;
       endTime: string;
     }) => scheduleApi.createDefaultHour(dto),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: QUERY_KEY });
-    },
+    onSuccess: invalidate,
   });
 
   const removeHour = useMutation({
     mutationFn: (id: string) => scheduleApi.deleteDefaultHour(id),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: QUERY_KEY });
-    },
+    onSuccess: invalidate,
   });
 
   return {

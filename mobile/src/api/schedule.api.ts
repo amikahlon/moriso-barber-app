@@ -22,6 +22,42 @@ export interface OpenDay {
   blockedTimeRanges: BlockedTimeRange[];
 }
 
+/** One working-hours range, as sent to the server. */
+export interface HoursRange {
+  startTime: string;
+  endTime: string;
+}
+
+/** A booking a schedule change runs into, as the server lists it. */
+export interface ConflictingBooking {
+  id: string;
+  /** YYYY-MM-DD */
+  date: string;
+  /** HH:MM */
+  startTime: string;
+  customerName: string;
+}
+
+/** One day of the admin calendar (GET /schedule/calendar), open or closed. */
+export interface CalendarDay {
+  /** YYYY-MM-DD */
+  date: string;
+  /** 1 = Sunday ... 7 = Saturday */
+  dayOfWeek: number;
+  isPast: boolean;
+  isOpen: boolean;
+  openDayId: string | null;
+  /** Where the working hours come from; null on a closed day. */
+  hoursSource: "custom" | "default" | null;
+  /** The hours customers can book in; empty on a closed day. */
+  workingHours: HoursRange[];
+  /** The weekday's usual hours, also on closed days (offered when opening one). */
+  defaultHours: HoursRange[];
+  customHours: (HoursRange & { id: string })[];
+  blockedTimes: (HoursRange & { id: string })[];
+  activeBookingsCount: number;
+}
+
 export interface DefaultHour {
   id: string;
   dayOfWeek: number;
@@ -144,15 +180,37 @@ export const scheduleApi = {
     return data.map(mapOpenDay);
   },
 
-  createOpenDay: async (date: string): Promise<OpenDay> => {
+  /** Admin: every day from `from` to `to` (at most 62), open or closed. */
+  getCalendar: async (from: string, to: string): Promise<CalendarDay[]> => {
+    const { data } = await apiClient.get<CalendarDay[]>("/schedule/calendar", { params: { from, to } });
+    return data;
+  },
+
+  /** Opens a day with the weekday's usual hours, or with `hours` in the same step. */
+  createOpenDay: async (date: string, hours?: HoursRange[]): Promise<OpenDay> => {
     const { data } = await apiClient.post<RawOpenDay>("/schedule/open-days", {
       date,
+      ...(hours?.length ? { hours } : {}),
     });
     return mapOpenDay({
       ...data,
       custom_day_hours: [],
       blocked_time_ranges: [],
     });
+  },
+
+  /**
+   * Replaces all of an open day's hours ([] = back to the usual hours). If
+   * bookings would fall outside them the server answers 409 with the list
+   * (read it with `conflictingBookingsOf`); resend with `confirmConflicts`.
+   */
+  replaceDayHours: async (
+    openDayId: string,
+    hours: HoursRange[],
+    confirmConflicts = false,
+  ): Promise<CalendarDay & { conflictingBookings: ConflictingBooking[] }> => {
+    const { data } = await apiClient.put(`/schedule/open-days/${openDayId}/hours`, { hours, confirmConflicts });
+    return data;
   },
 
   deleteOpenDay: async (id: string): Promise<void> => {
@@ -198,16 +256,17 @@ export const scheduleApi = {
     await apiClient.delete(`/schedule/custom-day-hours/${id}`);
   },
 
+  /** Blocks even over bookings; those come back in `conflictingBookings`. */
   createBlockedTime: async (dto: {
     openDayId: string;
     startTime: string;
     endTime: string;
-  }): Promise<BlockedTimeRange> => {
-    const { data } = await apiClient.post<RawTimeRange>(
+  }): Promise<BlockedTimeRange & { conflictingBookings: ConflictingBooking[] }> => {
+    const { data } = await apiClient.post<RawTimeRange & { conflictingBookings?: ConflictingBooking[] }>(
       "/schedule/blocked-times",
       dto,
     );
-    return mapTimeRange(data);
+    return { ...mapTimeRange(data), conflictingBookings: data.conflictingBookings ?? [] };
   },
 
   deleteBlockedTime: async (id: string): Promise<void> => {

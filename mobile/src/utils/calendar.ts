@@ -1,9 +1,3 @@
-export interface MonthSection {
-  key: string;
-  label: string;
-  monthDate: Date;
-}
-
 const HEBREW_LOCALE = "he-IL";
 
 export const normalizeDateKey = (date: Date) => {
@@ -28,72 +22,13 @@ export const parseDateKey = (dateString: string) => {
 export const getMonthKey = (date: Date) =>
   `${date.getFullYear()}-${date.getMonth()}`;
 
-export const getMonthStart = (date: Date) =>
-  new Date(date.getFullYear(), date.getMonth(), 1, 12, 0, 0, 0);
+// Hoisted: building an Intl formatter is costly on Hermes, and month labels render in lists.
+const monthLabelFormat = new Intl.DateTimeFormat(HEBREW_LOCALE, {
+  month: "long",
+  year: "numeric",
+});
 
-export const getMonthLabel = (date: Date) =>
-  new Intl.DateTimeFormat(HEBREW_LOCALE, {
-    month: "long",
-    year: "numeric",
-  }).format(date);
-
-export const getReadableDate = (date: Date) =>
-  new Intl.DateTimeFormat(HEBREW_LOCALE, {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-  }).format(date);
-
-export const buildFutureMonthSections = (monthsCount: number) => {
-  const today = new Date();
-  const sections: MonthSection[] = [];
-
-  for (let index = 0; index < monthsCount; index += 1) {
-    const monthDate = new Date(
-      today.getFullYear(),
-      today.getMonth() + index,
-      1,
-      12,
-      0,
-      0,
-      0,
-    );
-
-    sections.push({
-      key: getMonthKey(monthDate),
-      label: getMonthLabel(monthDate),
-      monthDate,
-    });
-  }
-
-  return sections;
-};
-
-export const buildMonthSectionsFromDates = (
-  dateItems: { date: string }[],
-) => {
-  const monthMap = new Map<string, MonthSection>();
-
-  dateItems
-    .slice()
-    .sort(
-      (a, b) => parseDateKey(a.date).getTime() - parseDateKey(b.date).getTime(),
-    )
-    .forEach((item) => {
-      const monthDate = getMonthStart(parseDateKey(item.date));
-      const key = getMonthKey(monthDate);
-
-      if (!monthMap.has(key)) {
-        monthMap.set(key, {
-          key,
-          label: getMonthLabel(monthDate),
-          monthDate,
-        });
-      }
-    });
-
-  return Array.from(monthMap.values());
-};
+export const getMonthLabel = (date: Date) => monthLabelFormat.format(date);
 
 export const createCalendarCells = (monthDate: Date) => {
   const firstDayOfMonth = new Date(

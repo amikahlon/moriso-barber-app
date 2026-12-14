@@ -9,6 +9,11 @@ import { notificationsApi, type PushTokenDto, type PushTokenPlatform } from "../
 
 const PUSH_TOKEN_STORAGE_KEY = "moriso:expoPushToken";
 
+/** Diagnostics for development only; release builds stay quiet. */
+const debug = (...args: unknown[]) => {
+  if (__DEV__) console.log("[push]", ...args);
+};
+
 export const useExpoPushToken = (enabled: boolean, userId?: string) => {
   useEffect(() => {
     if (!enabled) return;
@@ -35,8 +40,16 @@ export const unregisterExpoPushToken = async () => {
 const registerForPushNotifications = async () => {
   try {
     if (!Device.isDevice || !isNativePushPlatform(Platform.OS)) {
-      console.log("Push notifications require a physical device");
+      debug("Push notifications require a physical device");
       return;
+    }
+
+    // Android 13+ shows the permission prompt only once a channel exists, so create it first.
+    if (Platform.OS === "android") {
+      await Notifications.setNotificationChannelAsync("default", {
+        name: "default",
+        importance: Notifications.AndroidImportance.MAX,
+      });
     }
 
     const { status: existingStatus } =
@@ -49,15 +62,8 @@ const registerForPushNotifications = async () => {
     }
 
     if (finalStatus !== "granted") {
-      console.log("Push notification permission not granted");
+      debug("Push notification permission not granted");
       return;
-    }
-
-    if (Platform.OS === "android") {
-      await Notifications.setNotificationChannelAsync("default", {
-        name: "default",
-        importance: Notifications.AndroidImportance.MAX,
-      });
     }
 
     const projectId =
@@ -65,7 +71,7 @@ const registerForPushNotifications = async () => {
       Constants.easConfig?.projectId;
 
     if (!projectId) {
-      console.log("Missing projectId");
+      debug("Missing projectId");
       return;
     }
 
@@ -84,13 +90,14 @@ const registerForPushNotifications = async () => {
       try {
         await notificationsApi.removePushToken(storedToken);
       } catch {
+        // The old token may already be gone on the server; registering the new one is what matters.
       }
     }
 
     await notificationsApi.registerPushToken(nextToken);
     await storePushToken(nextToken);
 
-    console.log("Push token registered:", tokenData.data);
+    debug("Push token registered");
   } catch (error) {
     console.error("Push token registration failed:", error);
   }

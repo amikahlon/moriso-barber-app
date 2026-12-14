@@ -1,6 +1,6 @@
 import { Redirect } from "expo-router";
 
-import { ScreenLoader } from "../src/components/common";
+import { LaunchScreen } from "../src/features/launch";
 import { useCurrentUserQuery } from "../src/features/auth/hooks";
 import { getHomeRouteForRole } from "../src/features/auth/utils/getHomeRouteForRole";
 import { useAuth } from "../src/hooks";
@@ -10,7 +10,7 @@ export default function Index() {
   const currentUserQuery = useCurrentUserQuery();
 
   if (!isAuthReady) {
-    return <ScreenLoader />;
+    return <LaunchScreen />;
   }
 
   if (!isAuthenticated) {
@@ -18,7 +18,7 @@ export default function Index() {
   }
 
   if (currentUserQuery.isLoading) {
-    return <ScreenLoader />;
+    return <LaunchScreen />;
   }
 
   return <Redirect href={getHomeRouteForRole(currentUserQuery.data?.role)} />;

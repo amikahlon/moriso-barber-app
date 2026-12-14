@@ -37,27 +37,28 @@ model blocked_time_ranges {
 }
 
 model bookings {
-  id                     String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  id                     String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   /// null for a guest booking (see guest_name). Requires prisma/manual-sql/002_guest_bookings.sql.
-  customer_id            String?    @db.Uuid
-  service_id             String     @db.Uuid
-  booking_date           DateTime   @db.Date
-  start_time             DateTime   @db.Time(6)
-  end_time               DateTime   @db.Time(6)
-  status                 String     @default("active")
+  customer_id            String?             @db.Uuid
+  service_id             String              @db.Uuid
+  booking_date           DateTime            @db.Date
+  start_time             DateTime            @db.Time(6)
+  end_time               DateTime            @db.Time(6)
+  status                 String              @default("active")
   notes                  String?
-  service_price_snapshot Decimal    @db.Decimal(10, 2)
-  cancelled_at           DateTime?  @db.Timestamptz(6)
-  created_at             DateTime?  @default(now()) @db.Timestamptz(6)
-  updated_at             DateTime?  @default(now()) @db.Timestamptz(6)
-  open_day_id            String?    @db.Uuid
+  service_price_snapshot Decimal             @db.Decimal(10, 2)
+  cancelled_at           DateTime?           @db.Timestamptz(6)
+  created_at             DateTime?           @default(now()) @db.Timestamptz(6)
+  updated_at             DateTime?           @default(now()) @db.Timestamptz(6)
+  open_day_id            String?             @db.Uuid
   cancelled_by           String?
   /// Walk-in / phone customer without an account, booked by an admin.
   guest_name             String?
   guest_phone            String?
-  users                  users?     @relation(fields: [customer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  open_days              open_days? @relation(fields: [open_day_id], references: [id], onUpdate: NoAction)
-  services               services   @relation(fields: [service_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  punch_card_events      punch_card_events[]
+  users                  users?              @relation(fields: [customer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  open_days              open_days?          @relation(fields: [open_day_id], references: [id], onUpdate: NoAction)
+  services               services            @relation(fields: [service_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@index([open_day_id])
   @@index([service_id])
@@ -118,6 +119,28 @@ model open_days {
   @@schema("public")
 }
 
+/// One punch or redemption on a customer's punch card.
+/// Requires prisma/manual-sql/003_punch_cards.sql.
+model punch_card_events {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id    String    @db.Uuid
+  /// 'punch' | 'redeem' (PunchCardEventType in src/common/constants)
+  type       String
+  /// The haircut this punch was for. Optional; a booking is punched at most once.
+  booking_id String?   @db.Uuid
+  /// The admin who made it.
+  created_by String?   @db.Uuid
+  /// Set when the admin undid it. Undone events stay for the history.
+  undone_at  DateTime? @db.Timestamptz(6)
+  created_at DateTime  @default(now()) @db.Timestamptz(6)
+  users      users     @relation("punch_card_owner", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  admin      users?    @relation("punch_card_admin", fields: [created_by], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  bookings   bookings? @relation(fields: [booking_id], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@index([user_id, created_at(sort: Desc)], map: "idx_punch_card_events_user_created")
+  @@schema("public")
+}
+
 model push_tokens {
   id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   user_id      String    @db.Uuid
@@ -148,17 +171,21 @@ model services {
 }
 
 model users {
-  id          String        @id @db.Uuid
-  full_name   String
-  phone       String?
-  email       String        @unique
-  role        String
-  notes       String?
-  created_at  DateTime?     @default(now()) @db.Timestamptz(6)
-  updated_at  DateTime?     @default(now()) @db.Timestamptz(6)
-  birth_date  DateTime?     @db.Date
-  bookings    bookings[]
-  push_tokens push_tokens[]
+  id                String              @id @db.Uuid
+  full_name         String
+  phone             String?
+  email             String              @unique
+  role              String
+  notes             String?
+  created_at        DateTime?           @default(now()) @db.Timestamptz(6)
+  updated_at        DateTime?           @default(now()) @db.Timestamptz(6)
+  birth_date        DateTime?           @db.Date
+  /// Current punches on the punch card (0..PUNCH_CARD_SIZE). Requires 003_punch_cards.sql.
+  punch_count       Int                 @default(0)
+  bookings          bookings[]
+  push_tokens       push_tokens[]
+  punch_card_events punch_card_events[] @relation("punch_card_owner")
+  punches_given     punch_card_events[] @relation("punch_card_admin")
 
   @@map("users")
   @@schema("public")

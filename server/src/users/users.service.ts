@@ -47,6 +47,7 @@ export class UsersService {
 
     await this.prisma.$transaction([
       this.prisma.push_tokens.deleteMany({ where: { user_id: id } }),
+      this.prisma.punch_card_events.deleteMany({ where: { user_id: id } }),
       this.prisma.bookings.deleteMany({ where: { customer_id: id } }),
       this.prisma.users.delete({ where: { id } }),
     ]);

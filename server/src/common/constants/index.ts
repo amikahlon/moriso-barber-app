@@ -31,3 +31,14 @@ export const BIRTHDAY_GREETING_HOUR = 10;
 
 /** Longest date range (inclusive, in days) a calendar/range query may ask for. */
 export const MAX_DATE_RANGE_DAYS = 62;
+
+/** Punches that fill a punch card. A full card earns a free haircut. */
+export const PUNCH_CARD_SIZE = 10;
+
+/** Values stored in `punch_card_events.type`. */
+export const PunchCardEventType = {
+  Punch: 'punch',
+  Redeem: 'redeem',
+} as const;
+export type PunchCardEventType =
+  (typeof PunchCardEventType)[keyof typeof PunchCardEventType];

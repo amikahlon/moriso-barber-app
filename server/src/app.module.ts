@@ -11,6 +11,7 @@ import { validateEnv } from './config/env.validation';
 import { HealthModule } from './health/health.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { PunchCardsModule } from './punch-cards/punch-cards.module';
 import { BusinessScheduleModule } from './schedule/schedule.module';
 import { ServicesModule } from './services/services.module';
 import { SettingsModule } from './settings/settings.module';
@@ -41,6 +42,7 @@ import { UsersModule } from './users/users.module';
     BookingsModule,
     NotificationsModule,
     AlertsModule,
+    PunchCardsModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })

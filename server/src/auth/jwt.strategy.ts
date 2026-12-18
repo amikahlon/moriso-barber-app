@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
 import { passportJwtSecret } from 'jwks-rsa';
 import { ExtractJwt, Strategy } from 'passport-jwt';
+import { AuthKeysUnavailableError } from '../common/guards/auth-keys-unavailable.error';
 import type { EnvironmentVariables } from '../config/env.validation';
 import type { users } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -35,6 +36,14 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         rateLimit: true,
         jwksRequestsPerMinute: 5,
         jwksUri: `${supabaseUrl}/auth/v1/.well-known/jwks.json`,
+        handleSigningKeyError: (err, cb) => {
+          // No key for the token's key id: the token is not one of ours, so
+          // it stays a 401, as before.
+          if (err?.name === 'SigningKeyNotFoundError') return cb(null);
+          // The keys could not be fetched at all: the token was never checked.
+          // JwtAuthGuard turns this into a 503 instead of a 401.
+          return cb(new AuthKeysUnavailableError(err));
+        },
       }),
     });
   }

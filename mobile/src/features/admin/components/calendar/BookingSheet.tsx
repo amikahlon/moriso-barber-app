@@ -1,5 +1,5 @@
 import { Linking, View } from "react-native";
-import { SymbolView } from "expo-symbols";
+import { SymbolView } from "../../../../ui/Symbol";
 
 import { space, useTheme } from "../../../../theme";
 import type { Booking } from "../../../../types";

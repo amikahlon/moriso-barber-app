@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { View } from "react-native";
 import Animated, {
   useAnimatedStyle,
@@ -8,7 +8,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { Image } from "expo-image";
-import { SymbolView } from "expo-symbols";
+import { SymbolView } from "../../../ui/Symbol";
 
 import { easing, elevation, haptics, radius, space, useTheme } from "../../../theme";
 import { PressableScale, ThemedText } from "../../../ui";
@@ -51,9 +51,11 @@ export function PunchCardView({ card, flippable = true }: { card: PunchCard; fli
   const flip = useSharedValue(0);
 
   // Stagger the stamps only on the first render; later punches land at once.
-  const isFirstRender = useRef(true);
+  // Turned off right after the first commit (in a callback, not during render).
+  const [stagger, setStagger] = useState(true);
   useEffect(() => {
-    isFirstRender.current = false;
+    const timer = setTimeout(() => setStagger(false), 0);
+    return () => clearTimeout(timer);
   }, []);
 
   const toggle = () => {
@@ -84,7 +86,7 @@ export function PunchCardView({ card, flippable = true }: { card: PunchCard; fli
     return (
       <View accessible accessibilityLabel={cardAccessibilityLabel(card)} style={{ width: "100%", aspectRatio: CARD_RATIO }}>
         <CardFace shine={card.isRewardReady && !reducedMotion}>
-          <FrontContent card={card} stagger={isFirstRender.current} hint={`עוד ${card.remaining} לתספורת חינם`} />
+          <FrontContent card={card} stagger={stagger} hint={`עוד ${card.remaining} לתספורת חינם`} />
         </CardFace>
       </View>
     );
@@ -99,7 +101,7 @@ export function PunchCardView({ card, flippable = true }: { card: PunchCard; fli
     >
       <Animated.View style={[{ position: "absolute", inset: 0, backfaceVisibility: "hidden" }, frontStyle]}>
         <CardFace shine={card.isRewardReady && !reducedMotion}>
-          <FrontContent card={card} stagger={isFirstRender.current} hint="הקש לפרטים" />
+          <FrontContent card={card} stagger={stagger} hint="הקש לפרטים" />
         </CardFace>
       </Animated.View>
       <Animated.View

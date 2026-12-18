@@ -1,5 +1,5 @@
 import { Pressable, View } from "react-native";
-import { SymbolView } from "expo-symbols";
+import { SymbolView } from "./Symbol";
 import { space, touchTarget, useTheme } from "../theme";
 import { ThemedText } from "./ThemedText";
 

@@ -2,7 +2,6 @@ export { useAdminCalendar } from "./useAdminCalendar";
 export { useAdminBookings } from "./useAdminBookings";
 export { useDayActions } from "./useDayActions";
 export { useAdminCreateBooking } from "./useAdminCreateBooking";
-export { useCancelBooking } from "./useCancelBooking";
 export { useAdminCancelBooking } from "./useAdminCancelBooking";
 export { useDefaultHours } from "./useDefaultHours";
 export { useUpdateSettings } from "./useUpdateSettings";

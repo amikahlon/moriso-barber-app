@@ -1,4 +1,4 @@
-import type { TimeSlot } from "../../types";
+import type { Booking, TimeSlot } from "../../types";
 import { normalizeDateKey, parseDateKey } from "../../utils/calendar";
 import { dayLabel, isPastTime } from "../home/model";
 
@@ -41,3 +41,19 @@ export function freeTimes(date: string, slots: TimeSlot[], now = new Date()): st
     .map((slot) => slot.startTime.slice(0, 5))
     .filter((time) => !isPastTime(date, time, now));
 }
+
+/** The booking a customer asked for: which service, which day, which time. */
+export interface WantedBooking {
+  serviceId: string;
+  /** YYYY-MM-DD */
+  date: string;
+  /** HH:mm */
+  time: string;
+}
+
+/** Whether `booking` is the customer's active booking for exactly `wanted`. */
+export const isSameBooking = (booking: Booking, wanted: WantedBooking) =>
+  booking.status === "active" &&
+  booking.serviceId === wanted.serviceId &&
+  normalizeDateKey(parseDateKey(booking.bookingDate)) === wanted.date &&
+  booking.startTime.slice(0, 5) === wanted.time;

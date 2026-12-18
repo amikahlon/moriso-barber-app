@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
 import { haptics, radius, space, useTheme } from "../../../theme";
 import { IconButton, InlineMessage, ThemedText } from "../../../ui";
@@ -45,12 +45,16 @@ export function DayCalendar({ days, selected, onSelect, isLoading, isError, onRe
   const [monthIndex, setMonthIndex] = useState(0);
 
   // Follow the picked day when it lands in another month (preselect, "ליום הבא").
-  useEffect(() => {
-    if (!selected) return;
-    const key = getMonthKey(parseDateKey(selected));
-    const index = months.findIndex((month) => getMonthKey(month) === key);
-    if (index >= 0) setMonthIndex(index);
-  }, [selected, months]);
+  // Adjusted during render, React's pattern for state that follows a prop.
+  const [followed, setFollowed] = useState<{ selected?: string; months: Date[] }>({ months: [] });
+  if (followed.selected !== selected || followed.months !== months) {
+    setFollowed({ selected, months });
+    if (selected) {
+      const key = getMonthKey(parseDateKey(selected));
+      const index = months.findIndex((month) => getMonthKey(month) === key);
+      if (index >= 0) setMonthIndex(index);
+    }
+  }
 
   if (isLoading) {
     return <View accessible accessibilityLabel="טוען ימים פתוחים" style={{ height: 300 }} />;

@@ -53,7 +53,7 @@ Language: cream page, Apple liquid glass on the two "act here" surfaces (the nex
 booking and the quick-booking panel), solid white objects with soft shadows for
 everything else, no outlines. Signature: the next booking on glass over the real shop.
 Top to bottom:
-- `ShopBackdrop`: the shop photo (`assets/images/barber.jpeg`) full-bleed behind the top
+- `ShopBackdrop`: the shop photo (`assets/images/barber.webp`) full-bleed behind the top
   62% of the screen, the way hotel and restaurant apps open on their space. `BrandBar`:
   the coffee logo (112x31) on a floating liquid-glass capsule pinned under the status bar
   (iOS 26 floats top controls instead of drawing a bar); content scrolls beneath it.
@@ -137,7 +137,7 @@ src/ui/               the kit, built only from src/theme
   Notice              inline form-level error (never Alert)
   SegmentedControl    iOS-style switch between 2-3 peers, sliding thumb
   SelectTile          one time or day in a radiogroup (caption, value, footnote), coffee outline when picked
-  ChoiceStrip         RTL sideways strip of choices that bleeds to its sheet; TilePlaceholders while loading
+  TilePlaceholders    empty tiles in a row of choices while it loads
   InlineMessage       a quiet empty/failed line in place of content, with one plain action
   Page, PageSection   the screen shell: cream ScrollView, safe areas, keyboard, pull to
                       refresh, large title (+ optional header slot); PageSection = small
@@ -168,6 +168,9 @@ uses the one gradient).
 - Shadows only on things that float: secondary buttons and badges on glass (`soft`),
   floating cards (`raised`), the hero (`hero`).
 - Icons: SF Symbols (expo-symbols) only, naked (never in tinted chips), accent or muted.
+  Import `SymbolView` from `src/ui`, never from `expo-symbols`: the wrapper draws the
+  matching Material Symbol on Android (a plain SF name draws nothing there). A new SF
+  Symbol needs its Material pair in `src/ui/Symbol.tsx`.
   Exception: brand glyphs with no symbol (Instagram via Ionicons).
 - Copy: Hebrew, right-aligned, no em-dashes, no exclamation voice.
 

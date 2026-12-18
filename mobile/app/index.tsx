@@ -1,6 +1,6 @@
 import { Redirect } from "expo-router";
 
-import { LaunchScreen } from "../src/features/launch";
+import { LaunchScreen, UserPending } from "../src/features/launch";
 import { useCurrentUserQuery } from "../src/features/auth/hooks";
 import { getHomeRouteForRole } from "../src/features/auth/utils/getHomeRouteForRole";
 import { useAuth } from "../src/hooks";
@@ -17,9 +17,10 @@ export default function Index() {
     return <Redirect href="/(app)/home" />;
   }
 
-  if (currentUserQuery.isLoading) {
-    return <LaunchScreen />;
+  // The role decides where to go: never guess it from a failed load.
+  if (!currentUserQuery.data) {
+    return <UserPending query={currentUserQuery} />;
   }
 
-  return <Redirect href={getHomeRouteForRole(currentUserQuery.data?.role)} />;
+  return <Redirect href={getHomeRouteForRole(currentUserQuery.data.role)} />;
 }

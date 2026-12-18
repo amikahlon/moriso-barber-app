@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { View } from "react-native";
-import { SymbolView } from "expo-symbols";
+import { SymbolView } from "../../../ui/Symbol";
 
 import { haptics, space, useTheme } from "../../../theme";
 import { Button, Group, GroupRow, GroupSeparator, Notice, Sheet, TextField, ThemedText } from "../../../ui";

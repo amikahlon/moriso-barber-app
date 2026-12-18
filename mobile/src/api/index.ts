@@ -6,5 +6,5 @@ export { alertsApi } from "./alerts.api";
 export { notificationsApi } from "./notifications.api";
 export type { PushTokenDto, PushTokenPlatform } from "./notifications.api";
 export { punchCardsApi } from "./punch-cards.api";
-export { conflictingBookingsOf, serverErrorMessage } from "./errors";
+export { cancelOnce, conflictingBookingsOf, isNetworkError, isTimeoutError, serverErrorMessage } from "./errors";
 export type { CalendarDay, ConflictingBooking, HoursRange } from "./schedule.api";

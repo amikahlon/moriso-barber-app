@@ -1,6 +1,6 @@
 import { View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { SymbolView } from "expo-symbols";
+import { SymbolView } from "../../../ui/Symbol";
 import { space, useTheme } from "../../../theme";
 import { ActionTile, Group, GroupRow, GroupSeparator, SectionHeader, ThemedText } from "../../../ui";
 import type { HomeService } from "../model";

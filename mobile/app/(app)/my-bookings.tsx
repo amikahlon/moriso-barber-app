@@ -7,10 +7,10 @@ import { useState } from "react";
 import { View } from "react-native";
 import { router } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { SymbolView } from "expo-symbols";
+import { SymbolView } from "../../src/ui/Symbol";
 
 import { space, useTheme } from "../../src/theme";
-import { Badge, Button, Group, GroupRow, GroupSeparator, Notice, Page, Surface, ThemedText } from "../../src/ui";
+import { Badge, Button, Group, GroupRow, GroupSeparator, LoadFailed, Notice, Page, Surface, ThemedText } from "../../src/ui";
 import { useConfirmCancelBooking } from "../../src/features/booking/hooks";
 import { useMyBooking } from "../../src/features/home/hooks";
 import { countdownLabel } from "../../src/features/home/model";
@@ -84,7 +84,7 @@ function EmptyBookings() {
 }
 
 export default function MyBookingsScreen() {
-  const { bookings, isLoading } = useMyBooking();
+  const { bookings, isLoading, isLoadingError, refetch } = useMyBooking();
   const { confirmCancel, cancellingId, failedId } = useConfirmCancelBooking();
   const queryClient = useQueryClient();
   const [refreshing, setRefreshing] = useState(false);
@@ -106,6 +106,9 @@ export default function MyBookingsScreen() {
         <Surface style={{ height: PLACEHOLDER_HEIGHT }} />
       </View>
     );
+  } else if (isLoadingError) {
+    // "No bookings" here could send the customer to book a second time.
+    content = <LoadFailed what="את התורים שלך" onRetry={() => void refetch()} />;
   } else if (sorted.length === 0) {
     content = <EmptyBookings />;
   } else {

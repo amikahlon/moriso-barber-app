@@ -1,5 +1,5 @@
 import { View } from "react-native";
-import { SymbolView } from "expo-symbols";
+import { SymbolView } from "../../../ui/Symbol";
 import { haptics, space, useTheme } from "../../../theme";
 import { Group, GroupRow, GroupSeparator, InlineMessage, Surface, ThemedText } from "../../../ui";
 import type { HomeService } from "../../home/model";

@@ -10,7 +10,7 @@ import Animated, {
   useSharedValue,
   type SharedValue,
 } from "react-native-reanimated";
-import { SymbolView } from "expo-symbols";
+import { SymbolView } from "../../../ui/Symbol";
 import { Badge, ThemedText } from "../../../ui";
 import { elevation, radius, screenPadding, space, useTheme } from "../../../theme";
 import type { HomeMessage } from "../model";

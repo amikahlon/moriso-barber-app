@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { View } from "react-native";
 
 import { haptics, space } from "../../../../theme";
@@ -40,16 +40,21 @@ export function ServiceSheet({ visible, service, onClose, onSave, onDelete, savi
   const [errors, setErrors] = useState<Errors>({});
   const [saveFailed, setSaveFailed] = useState(false);
 
-  useEffect(() => {
-    if (!visible) return;
-    setName(service?.name ?? "");
-    setPrice(service ? String(service.price) : "");
-    setDuration(service ? String(service.durationMinutes) : "");
-    setDescription(service?.description ?? "");
-    setSortOrder(service ? String(service.sortOrder) : "");
-    setErrors({});
-    setSaveFailed(false);
-  }, [visible, service]);
+  // A fresh form each time the sheet opens (or opens on another service).
+  // Adjusted during render, React's pattern for state that follows a prop.
+  const [shownFor, setShownFor] = useState<{ visible: boolean; service: typeof service }>({ visible: false, service: null });
+  if (shownFor.visible !== visible || shownFor.service !== service) {
+    setShownFor({ visible, service });
+    if (visible) {
+      setName(service?.name ?? "");
+      setPrice(service ? String(service.price) : "");
+      setDuration(service ? String(service.durationMinutes) : "");
+      setDescription(service?.description ?? "");
+      setSortOrder(service ? String(service.sortOrder) : "");
+      setErrors({});
+      setSaveFailed(false);
+    }
+  }
 
   const submit = async () => {
     const next: Errors = {};

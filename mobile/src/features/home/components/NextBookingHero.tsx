@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Link } from "expo-router";
-import { SymbolView, type SFSymbol } from "expo-symbols";
+import { SymbolView } from "../../../ui/Symbol";
 import { elevation, radius, space, touchTarget, useTheme } from "../../../theme";
 import { Badge, Button, Glass, ThemedText } from "../../../ui";
 

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
-import { SymbolView } from "expo-symbols";
+import { SymbolView } from "../../../../ui/Symbol";
 
 import type { CalendarDay, HoursRange } from "../../../../api/schedule.api";
 import { serverErrorMessage } from "../../../../api";
@@ -27,15 +27,22 @@ export function OpenDaySheet({ day, onClose, onOpened }: { day: CalendarDay | nu
   const [hours, setHours] = useState<HoursRange[]>([]);
   const [error, setError] = useState<string>();
 
-  // A fresh question for every day.
+  // A fresh question for every day. Adjusted during render, React's pattern for state that follows a prop.
+  const [shownDate, setShownDate] = useState<string | undefined>(undefined);
+  // Closing counts too (undefined), so reopening the same day starts fresh.
+  if (day?.date !== shownDate) {
+    setShownDate(day?.date);
+    if (day) {
+      setChoice(day.defaultHours.length > 0 ? "usual" : "other");
+      setHours(day.defaultHours.length > 0 ? day.defaultHours : [{ startTime: "09:00", endTime: "19:00" }]);
+      setError(undefined);
+    }
+  }
+  // The last day's failed request must not show on this one.
+  const resetOpenDay = openDay.reset;
   useEffect(() => {
-    if (!day) return;
-    setChoice(day.defaultHours.length > 0 ? "usual" : "other");
-    setHours(day.defaultHours.length > 0 ? day.defaultHours : [{ startTime: "09:00", endTime: "19:00" }]);
-    setError(undefined);
-    openDay.reset();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [day?.date]);
+    if (day?.date) resetOpenDay();
+  }, [day?.date, resetOpenDay]);
 
   const submit = () => {
     if (!day) return;

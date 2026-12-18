@@ -6,7 +6,7 @@
 import { Alert, View } from "react-native";
 import { router, type Href } from "expo-router";
 import { Image } from "expo-image";
-import { SymbolView, type SFSymbol } from "expo-symbols";
+import { SymbolView, type SFSymbol } from "../../../src/ui/Symbol";
 
 import { AppCredit } from "../../../src/features/brand";
 import { AdminPage } from "../../../src/features/admin/components/AdminPage";

@@ -1,7 +1,7 @@
 import { useState, type Ref } from "react";
 import { Pressable, TextInput, View, type StyleProp, type TextInputInstance, type TextInputProps, type ViewStyle } from "react-native";
 import Animated from "react-native-reanimated";
-import { SymbolView } from "expo-symbols";
+import { SymbolView } from "./Symbol";
 import { radius, selectTransition, space, touchTarget, type, useTheme } from "../theme";
 import { ThemedText } from "./ThemedText";
 

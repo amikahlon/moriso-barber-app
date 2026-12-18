@@ -9,6 +9,7 @@ import type { AdminCreateBookingDto } from "../../../../types";
 import { Button, Chip, IconButton, Notice, PageSection, Sheet, Surface, TextField, ThemedText } from "../../../../ui";
 import { TimeGrid } from "../../../booking/components/TimeGrid";
 import { freeTimes } from "../../../booking/model";
+import { adminKeys } from "../../constants/queryKeys";
 import { useAdminCreateBooking, useServicesManager } from "../../hooks";
 import { dayTitle, durationLabel, isTime, toMinutes } from "../../model";
 import { normalizeTime } from "../hours/timeRange";
@@ -49,26 +50,33 @@ export function NewBookingSheet({ request, onClose }: { request: NewBookingReque
   const [errors, setErrors] = useState<{ who?: string; time?: string }>({});
   const [suggested, setSuggested] = useState<string>();
 
-  // A blank form every time the sheet opens.
+  // A blank form every time the sheet opens. Adjusted during render, React's
+  // pattern for state that follows a prop.
+  const [shownFor, setShownFor] = useState<NewBookingRequest | null>(null);
+  if (request !== shownFor) {
+    setShownFor(request);
+    if (request) {
+      setBookingFor({ kind: "customer", customer: null });
+      setServiceId(undefined);
+      setLength(0);
+      setTime(undefined);
+      setManual(false);
+      setManualTime("");
+      setNotes("");
+      setErrors({});
+      setSuggested(request.time);
+    }
+  }
+  // The last booking's failed request must not show on this one.
+  const resetCreate = create.reset;
   useEffect(() => {
-    if (!date) return;
-    setBookingFor({ kind: "customer", customer: null });
-    setServiceId(undefined);
-    setLength(0);
-    setTime(undefined);
-    setManual(false);
-    setManualTime("");
-    setNotes("");
-    setErrors({});
-    setSuggested(request?.time);
-    create.reset();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [request]);
+    if (request) resetCreate();
+  }, [request, resetCreate]);
 
   const service = active.find((s) => s.id === serviceId);
 
   const slots = useQuery({
-    queryKey: ["admin-slots", date, length],
+    queryKey: adminKeys.slots(date, length),
     queryFn: () => scheduleApi.getSlots(date!, length),
     enabled: !!date && length > 0,
     staleTime: 0,
@@ -76,15 +84,15 @@ export function NewBookingSheet({ request, onClose }: { request: NewBookingReque
   const times = useMemo(() => (date && slots.data ? freeTimes(date, slots.data) : []), [date, slots.data]);
 
   // The tapped gap's time, once the free times for the chosen length are in.
-  useEffect(() => {
-    if (!suggested || !slots.data || slots.isFetching) return;
+  // Adjusted during render: it follows the loaded times, once.
+  if (suggested && slots.data && !slots.isFetching) {
     if (times.includes(suggested)) setTime(suggested);
     else {
       setManual(true);
       setManualTime(suggested);
     }
     setSuggested(undefined);
-  }, [suggested, slots.data, slots.isFetching, times]);
+  }
 
   const pickService = (id: string) => {
     const next = active.find((s) => s.id === id);
@@ -215,7 +223,7 @@ export function NewBookingSheet({ request, onClose }: { request: NewBookingReque
                         }}
                         needsService={false}
                         isLoading={slots.isLoading}
-                        isError={slots.isError}
+                        isError={slots.isLoadingError}
                         onRetry={() => void slots.refetch()}
                       />
                       {errors.time ? (

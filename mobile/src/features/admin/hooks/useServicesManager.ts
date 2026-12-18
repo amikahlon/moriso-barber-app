@@ -1,16 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { servicesApi } from "../../../api/services.api";
-import type { Service } from "../../../types";
+import { bookingQueryKeys } from "../../booking/constants/queryKeys";
+import { adminKeys } from "../constants/queryKeys";
 
-const QUERY_KEY = ["admin-services"] as const;
+const QUERY_KEY = adminKeys.services;
 
 export const useServicesManager = () => {
   const queryClient = useQueryClient();
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: QUERY_KEY });
-    void queryClient.invalidateQueries({ queryKey: ["services"] });
-    void queryClient.invalidateQueries({ queryKey: ["booking-services"] });
+    // What customers can book (home and the booking screen).
+    void queryClient.invalidateQueries({ queryKey: bookingQueryKeys.services });
   };
 
   const query = useQuery({
@@ -44,6 +45,9 @@ export const useServicesManager = () => {
   return {
     services: query.data ?? [],
     isLoading: query.isLoading,
+    /** The first load failed: nothing to show, so the screen offers a retry instead of an empty list. */
+    isLoadingError: query.isLoadingError,
+    refetch: query.refetch,
     createService,
     updateService,
     deleteService,

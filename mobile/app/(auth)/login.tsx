@@ -1,5 +1,5 @@
-﻿import { useEffect, useRef } from "react";
-import { View, type TextInputInstance } from "react-native";
+import { useEffect, useRef } from "react";
+import type { TextInputInstance } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { Controller } from "react-hook-form";
 

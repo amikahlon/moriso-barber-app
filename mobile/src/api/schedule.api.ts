@@ -1,5 +1,6 @@
 import { apiClient } from "./client";
 import type { TimeSlot } from "../types";
+import { extractTime } from "./parse";
 
 export interface CustomDayHour {
   id: string;
@@ -107,12 +108,6 @@ type RawSlotsResponse =
       results?: RawSlot[];
     }
   | null;
-
-const extractTime = (raw: unknown): string => {
-  if (typeof raw !== "string") return "";
-  if (raw.includes("T")) return raw.split("T")[1].slice(0, 5);
-  return raw.slice(0, 5);
-};
 
 const normalizeSlotsResponse = (data: RawSlotsResponse): TimeSlot[] => {
   const rawSlots = Array.isArray(data)

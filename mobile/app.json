@@ -9,7 +9,11 @@
     "scheme": "moriso",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.amikahlon.moriso"
+      "bundleIdentifier": "com.amikahlon.moriso",
+      "buildNumber": "1",
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -17,7 +21,8 @@
         "backgroundColor": "#F5E9E1"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.amikahlon.moriso"
+      "package": "com.amikahlon.moriso",
+      "versionCode": 1
     },
     "web": {
       "favicon": "./assets/new/new-favicon.png",
@@ -35,7 +40,15 @@
           "imageWidth": 180
         }
       ],
-      "expo-image"
+      "expo-image",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/new/notification-icon.png",
+          "color": "#6F4E37",
+          "defaultChannel": "default"
+        }
+      ]
     ],
     "extra": {
       "router": {},

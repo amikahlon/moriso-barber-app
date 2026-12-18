@@ -4,7 +4,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import Animated, { useAnimatedStyle, useReducedMotion, type SharedValue } from "react-native-reanimated";
 import { useTheme } from "../../theme";
 
-const SHOP = require("../../../assets/images/barber.jpeg");
+const SHOP = require("../../../assets/images/barber.webp");
 
 /**
  * The real shop, full-bleed behind the top of the home screen, the way hotel

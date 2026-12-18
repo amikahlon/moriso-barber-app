@@ -1,4 +1,4 @@
-﻿import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { bookingsApi } from "../../../api";
 import { homeQueryKeys } from "../../home/constants/queryKeys";
 import type { CreateBookingDto } from "../../../types";
@@ -17,7 +17,7 @@ export const useCreateBooking = () => {
         queryKey: bookingQueryKeys.openDays,
       });
       void queryClient.invalidateQueries({
-        queryKey: ["slots"],
+        queryKey: bookingQueryKeys.allSlots,
       });
     },
   });

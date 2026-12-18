@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { AccessibilityRole } from "react-native";
-import { SymbolView, type SFSymbol } from "expo-symbols";
+import { SymbolView, type SFSymbol } from "./Symbol";
 import { radius, space, useTheme } from "../theme";
 import { PressableScale } from "./PressableScale";
 import { ThemedText } from "./ThemedText";

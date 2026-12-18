@@ -6,10 +6,12 @@ import { AdminPage } from "../../src/features/admin/components/AdminPage";
 import { PunchCardSheet, type PunchTarget } from "../../src/features/admin/components/punch-cards";
 import { useUsers } from "../../src/features/admin/hooks";
 import { radius, space, useTheme } from "../../src/theme";
-import { Badge, Group, GroupRow, GroupSeparator, IconButton, PageSection, Surface, TextField, ThemedText } from "../../src/ui";
+import { Badge, Group, GroupRow, GroupSeparator, IconButton, LoadFailed, PageSection, Surface, TextField, ThemedText } from "../../src/ui";
 
 /** Without a search the list shows the newest customers only; search reaches everyone. */
 const VISIBLE_LIMIT = 40;
+/** A short search ("א") can match hundreds: the list draws at most this many rows. */
+const SEARCH_LIMIT = 60;
 
 const joinedFormat = new Intl.DateTimeFormat("he-IL", { month: "long", year: "numeric" });
 
@@ -17,7 +19,7 @@ const matches = (user: AdminUser, query: string) =>
   [user.fullName, user.phone, user.email].some((value) => value?.toLowerCase().includes(query));
 
 export default function AdminUsersScreen() {
-  const { data: users = [], isLoading } = useUsers();
+  const { data: users = [], isLoading, isLoadingError, refetch } = useUsers();
   const [search, setSearch] = useState("");
   const [punchTarget, setPunchTarget] = useState<PunchTarget | null>(null);
   const query = useDeferredValue(search.trim().toLowerCase());
@@ -33,14 +35,16 @@ export default function AdminUsersScreen() {
         ),
     [users],
   );
-  const found = query ? sorted.filter((user) => matches(user, query)) : sorted;
-  const shown = query ? found : found.slice(0, VISIBLE_LIMIT);
-  const customers = users.filter((user) => user.role === "customer").length;
+  const found = useMemo(() => (query ? sorted.filter((user) => matches(user, query)) : sorted), [sorted, query]);
+  const shown = found.slice(0, query ? SEARCH_LIMIT : VISIBLE_LIMIT);
+  const customers = useMemo(() => users.filter((user) => user.role === "customer").length, [users]);
 
   const label = query
     ? found.length === 0
       ? undefined
-      : `${found.length} תוצאות`
+      : shown.length < found.length
+        ? `${found.length} תוצאות · מוצגות ${shown.length} הראשונות, אפשר לחדד את החיפוש`
+        : `${found.length} תוצאות`
     : shown.length < found.length
       ? `${customers} לקוחות · מוצגים ${shown.length} האחרונים`
       : `${customers} לקוחות`;
@@ -61,6 +65,8 @@ export default function AdminUsersScreen() {
 
       {isLoading ? (
         <Surface style={{ minHeight: 240 }} accessibilityLabel="טוען לקוחות" />
+      ) : isLoadingError ? (
+        <LoadFailed what="את הלקוחות" onRetry={() => void refetch()} />
       ) : shown.length === 0 ? (
         <Surface style={{ minHeight: 72, justifyContent: "center" }}>
           <ThemedText tone="muted">{query ? "אין לקוח שמתאים לחיפוש." : "עוד אין לקוחות רשומים."}</ThemedText>

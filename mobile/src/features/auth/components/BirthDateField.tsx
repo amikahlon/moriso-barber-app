@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { View, type TextInputInstance } from "react-native";
-import { SymbolView } from "expo-symbols";
+import { SymbolView } from "../../../ui/Symbol";
 import { space, useTheme } from "../../../theme";
 import { TextField, ThemedText } from "../../../ui";
 

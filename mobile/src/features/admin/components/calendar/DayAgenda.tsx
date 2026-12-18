@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Linking, Pressable, View } from "react-native";
-import { SymbolView } from "expo-symbols";
+import { SymbolView } from "../../../../ui/Symbol";
 
 import type { CalendarDay } from "../../../../api/schedule.api";
 import { radius, space, useTheme } from "../../../../theme";

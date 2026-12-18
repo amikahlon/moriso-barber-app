@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { useQueryClient } from "@tanstack/react-query";
+
+import { isNetworkError } from "../../../api";
 import { haptics } from "../../../theme";
 import { bookingErrorMessage, isPastTime, type HomeService } from "../../home/model";
 import { freeTimes, fullDateLabel, toDayOption, type DayOption } from "../model";
@@ -7,6 +10,15 @@ import { useActiveServices } from "./useActiveServices";
 import { useAvailableSlots } from "./useAvailableSlots";
 import { useCreateBooking } from "./useCreateBooking";
 import { useOpenDays } from "./useOpenDays";
+import { useOwnBookingCheck, type OwnBookingCheck } from "./useOwnBookingCheck";
+import { bookingQueryKeys } from "../constants/queryKeys";
+
+/** The request may have been saved without our hearing back, and we could not check. */
+const UNCONFIRMED_MESSAGE = "החיבור נקטע ולא קיבלנו אישור. בדוק במסך התורים שלי לפני שתנסה שוב.";
+/** No answer, but the server's list says it was not saved. */
+const NOT_SAVED_MESSAGE = "התור לא נקבע. נסה שוב.";
+
+const statusOf = (error: unknown) => (error as { response?: { status?: number } }).response?.status;
 
 /** What the confirmation shows once the booking is made. */
 export interface ConfirmedBooking {
@@ -35,6 +47,8 @@ export function useBookingFlow() {
   const servicesQuery = useActiveServices();
   const openDaysQuery = useOpenDays();
   const createBooking = useCreateBooking();
+  const checkOwnBooking = useOwnBookingCheck();
+  const queryClient = useQueryClient();
 
   const [serviceId, setServiceId] = useState<string>();
   const [pickedDate, setPickedDate] = useState<string>();
@@ -43,6 +57,9 @@ export function useBookingFlow() {
   const [error, setError] = useState<string | null>(null);
   const [lost, setLost] = useState<LostTime | null>(null);
   const [confirmed, setConfirmed] = useState<ConfirmedBooking | null>(null);
+  /** Asking the server whether an unanswered request went through. */
+  const [verifying, setVerifying] = useState(false);
+  const submitting = createBooking.isPending || verifying;
 
   const service = servicesQuery.services.find((s) => s.id === serviceId);
 
@@ -58,19 +75,22 @@ export function useBookingFlow() {
     [date, slotsQuery.data],
   );
 
-  const loseTime = useCallback((gone: string, day: string) => {
-    haptics.error();
+  const loseTime = (gone: string, day: string) => {
     setLost({ time: gone, reason: isPastTime(day, gone) ? "past" : "taken" });
     setTime(undefined);
     setError(null);
-  }, []);
+  };
 
   // A fresh list without the picked time: it is gone. Skipped mid-fetch and
-  // while booking (our own booking would remove it too).
+  // while booking (our own booking would remove it too). Adjusted during
+  // render (it clears `time`, so it runs once per lost time).
   const slotsSettled = !!slotsQuery.data && !slotsQuery.isFetching;
+  if (time && date && slotsSettled && !submitting && !times.includes(time)) loseTime(time, date);
+
+  // One error buzz per lost time, however it was lost.
   useEffect(() => {
-    if (time && date && slotsSettled && !createBooking.isPending && !times.includes(time)) loseTime(time, date);
-  }, [time, date, times, slotsSettled, createBooking.isPending, loseTime]);
+    if (lost) haptics.error();
+  }, [lost]);
 
   // Stable (setters only), so the screen can use it in effects.
   const selectService = useCallback((id: string) => {
@@ -94,7 +114,7 @@ export function useBookingFlow() {
   };
 
   const submit = async () => {
-    if (!service || !date || !time || createBooking.isPending) return;
+    if (!service || !date || !time || submitting) return;
     if (isPastTime(date, time)) {
       loseTime(time, date);
       void slotsQuery.refetch();
@@ -103,18 +123,40 @@ export function useBookingFlow() {
 
     haptics.confirm();
     setError(null);
-    try {
-      await createBooking.mutateAsync({ serviceId: service.id, date, startTime: time, notes: notes.trim() || undefined });
+    const succeed = () => {
       haptics.success();
       setConfirmed({ service, dateLabel: fullDateLabel(date), time });
       setTime(undefined);
       setNotes("");
+    };
+    try {
+      await createBooking.mutateAsync({ serviceId: service.id, date, startTime: time, notes: notes.trim() || undefined });
+      succeed();
     } catch (caught) {
-      if ((caught as { response?: { status?: number } }).response?.status === 409) {
+      const status = statusOf(caught);
+      const noAnswer = isNetworkError(caught) || (caught as Error).message === "BOOKING_RESPONSE_INVALID";
+      // The request may have gone through (or a 409 may be our own earlier
+      // try): ask the server before telling the customer it failed.
+      let own: OwnBookingCheck = "missing";
+      if (noAnswer || status === 409) {
+        setVerifying(true);
+        try {
+          own = await checkOwnBooking({ serviceId: service.id, date, time });
+        } finally {
+          setVerifying(false);
+        }
+      }
+      if (own === "found") {
+        void queryClient.invalidateQueries({ queryKey: bookingQueryKeys.allSlots });
+        void queryClient.invalidateQueries({ queryKey: bookingQueryKeys.openDays });
+        succeed();
+        return;
+      }
+      if (status === 409) {
         loseTime(time, date);
       } else {
         haptics.error();
-        setError(bookingErrorMessage(caught));
+        setError(!noAnswer ? bookingErrorMessage(caught) : own === "unknown" ? UNCONFIRMED_MESSAGE : NOT_SAVED_MESSAGE);
       }
       void slotsQuery.refetch();
     }
@@ -133,11 +175,11 @@ export function useBookingFlow() {
 
   return {
     services: servicesQuery,
-    days: { items: days, isLoading: openDaysQuery.isLoading, isError: openDaysQuery.isError, refetch: openDaysQuery.refetch },
+    days: { items: days, isLoading: openDaysQuery.isLoading, isError: openDaysQuery.isLoadingError, refetch: openDaysQuery.refetch },
     times: {
       items: times,
       isLoading: !!service && !!date && slotsQuery.isLoading,
-      isError: slotsQuery.isError,
+      isError: slotsQuery.isLoadingError,
       refetch: slotsQuery.refetch,
     },
     service,
@@ -150,12 +192,10 @@ export function useBookingFlow() {
     selectDate,
     selectTime,
     submit,
-    submitting: createBooking.isPending,
+    submitting,
     error,
     lost,
     confirmed,
     reset,
   };
 }
-
-export type BookingFlow = ReturnType<typeof useBookingFlow>;

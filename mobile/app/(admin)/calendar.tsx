@@ -6,9 +6,10 @@
  * and their hours live on "ימי עבודה"; a closed day here can still be opened
  * in one step. `?date=YYYY-MM-DD` jumps to a day.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { AppState } from "react-native";
 import { useLocalSearchParams } from "expo-router";
-import { SymbolView } from "expo-symbols";
+import { SymbolView } from "../../src/ui/Symbol";
 
 import { AdminPage } from "../../src/features/admin/components/AdminPage";
 import { NewBookingSheet, type NewBookingRequest } from "../../src/features/admin/components/booking";
@@ -31,9 +32,28 @@ export default function AdminCalendarScreen() {
   // The list or the day view; kept while moving between days.
   const [view, setView] = useState<DayView>("list");
 
+  // `?date=` jumps to that day, each time it changes. Adjusted during render,
+  // React's pattern for state that follows a prop.
+  const [jumpedTo, setJumpedTo] = useState<string | undefined>(undefined);
+  if (params.date && params.date !== jumpedTo) {
+    setJumpedTo(params.date);
+    setSelected(params.date);
+  }
+
+  // The barber leaves the app open for days: back after midnight, "today"
+  // moves on too (unless another day was picked on purpose).
+  const todayRef = useRef(todayKey());
   useEffect(() => {
-    if (params.date) setSelected(params.date);
-  }, [params.date]);
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state !== "active") return;
+      const today = todayKey();
+      const previous = todayRef.current;
+      if (today === previous) return;
+      todayRef.current = today;
+      setSelected((current) => (current === previous ? today : current));
+    });
+    return () => subscription.remove();
+  }, []);
 
   const from = weekStart(selected);
   const to = addDays(from, 6);

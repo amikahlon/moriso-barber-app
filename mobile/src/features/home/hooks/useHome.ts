@@ -1,4 +1,4 @@
-﻿import { useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 
 import { alertsApi } from "../../../api";
 import { homeQueryKeys } from "../constants/queryKeys";
@@ -12,9 +12,5 @@ export const useHome = () => {
     staleTime: 60 * 1000,
   });
 
-  return {
-    alerts: alertsQuery.data ?? [],
-    isLoading: alertsQuery.isFetching && !alertsQuery.data?.length,
-    isError: alertsQuery.isError,
-  };
+  return { alerts: alertsQuery.data ?? [] };
 };

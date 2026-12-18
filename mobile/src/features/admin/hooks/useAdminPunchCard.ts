@@ -8,8 +8,6 @@ import { adminKeys } from "../constants/queryKeys";
 
 export type PunchCardAction = "punch" | "redeem" | "undo";
 
-const queryKey = (userId: string) => ["admin-punch-card", userId] as const;
-
 const FALLBACK: Record<PunchCardAction, string> = {
   punch: "הניקוב לא נשמר. נסה שוב.",
   redeem: "המימוש לא נשמר. נסה שוב.",
@@ -27,7 +25,7 @@ export function useAdminPunchCard(userId: string | null) {
   const [error, setError] = useState<string | null>(null);
 
   const query = useQuery({
-    queryKey: queryKey(userId ?? ""),
+    queryKey: adminKeys.punchCard(userId ?? ""),
     queryFn: () => punchCardsApi.getForUser(userId!),
     enabled: !!userId,
   });
@@ -42,15 +40,15 @@ export function useAdminPunchCard(userId: string | null) {
     onSuccess: (card, { action }) => {
       if (action === "undo") haptics.confirm();
       else haptics.success();
-      queryClient.setQueryData<PunchCardWithHistory>(queryKey(userId!), (old) => (old ? { ...old, ...card } : old));
-      void queryClient.invalidateQueries({ queryKey: queryKey(userId!) });
+      queryClient.setQueryData<PunchCardWithHistory>(adminKeys.punchCard(userId!), (old) => (old ? { ...old, ...card } : old));
+      void queryClient.invalidateQueries({ queryKey: adminKeys.punchCard(userId!) });
       void queryClient.invalidateQueries({ queryKey: adminKeys.users });
     },
     onError: (caught, { action }) => {
       haptics.error();
       setError(serverErrorMessage(caught, FALLBACK[action]));
       // The card may have changed on another phone: show the real state.
-      void queryClient.invalidateQueries({ queryKey: queryKey(userId!) });
+      void queryClient.invalidateQueries({ queryKey: adminKeys.punchCard(userId!) });
     },
   });
 

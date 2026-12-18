@@ -1,6 +1,6 @@
 import { View } from "react-native";
 import Animated, { Keyframe, useReducedMotion } from "react-native-reanimated";
-import { SymbolView } from "expo-symbols";
+import { SymbolView } from "../../../ui/Symbol";
 
 import { easing, useTheme } from "../../../theme";
 

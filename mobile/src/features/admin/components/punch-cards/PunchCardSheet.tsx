@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 import { View } from "react-native";
-import { SymbolView } from "expo-symbols";
+import { SymbolView } from "../../../../ui/Symbol";
 
 import { radius, space, useTheme } from "../../../../theme";
 import type { PunchCardEvent, PunchCardWithHistory } from "../../../../types";

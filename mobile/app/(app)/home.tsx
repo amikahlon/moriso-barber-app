@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Customer home on the Moriso design system (MOBILE-DESIGN.md): the shop photo,
  * the next booking on clear glass, the barber's notes, the services (each opens
  * booking with that service picked) and the shop. Guests see the same page;
@@ -13,7 +13,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { haptics, screenPadding, sectionGap, space, useTheme } from "../../src/theme";
-import { Button, Notice, SectionHeader, Surface, ThemedText } from "../../src/ui";
+import { Button, LoadFailed, Notice, SectionHeader, Surface, ThemedText } from "../../src/ui";
 import { BrandBar, ShopBackdrop } from "../../src/features/brand";
 import { useActiveServices, useConfirmCancelBooking } from "../../src/features/booking/hooks";
 import { BarberUpdates } from "../../src/features/home/components/BarberUpdates";
@@ -113,6 +113,9 @@ export default function HomeScreen() {
         onBookAnother={bookingClosed ? undefined : () => openBookingScreen()}
       />
     );
+  } else if (isAuthenticated && myBooking.isLoadingError) {
+    // Inviting to book while the existing booking failed to load could double-book.
+    hero = <LoadFailed what="את התור שלך" onRetry={() => void myBooking.refetch()} />;
   } else if (isAuthenticated) {
     const nearest = nearestTimes[0];
     hero = (

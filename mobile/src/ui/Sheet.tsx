@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { KeyboardAvoidingView, Modal, Platform, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { SymbolView } from "expo-symbols";
+import { SymbolView } from "./Symbol";
 
 import { radius, screenPadding, space, touchTarget, useTheme } from "../theme";
 import { PressableScale } from "./PressableScale";

@@ -1,6 +1,7 @@
 import type { SFSymbol } from "expo-symbols";
 import type { Alert, Service } from "../../types";
 import { normalizeDateKey, parseDateKey } from "../../utils/calendar";
+import { isNetworkError } from "../../api/errors";
 
 /**
  * The home screen's view models: server data already formatted for display,
@@ -135,6 +136,7 @@ export function bookingErrorMessage(error: unknown) {
     return "התור כנראה נשמר, אבל לא קיבלנו אישור. בדוק במסך התורים שלי לפני שתנסה שוב.";
   }
   if (maybe.response?.status === 409) return "השעה נתפסה הרגע. בחר שעה אחרת.";
+  if (isNetworkError(error)) return "אין חיבור לשרת. בדוק את החיבור לאינטרנט ונסה שוב.";
   const message = maybe.response?.data?.message;
   if (typeof message === "string" && message.trim()) return message;
   if (Array.isArray(message)) return message.filter(Boolean).join("\n");

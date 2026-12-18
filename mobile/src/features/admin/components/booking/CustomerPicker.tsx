@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useState } from "react";
 import { View } from "react-native";
-import { SymbolView } from "expo-symbols";
+import { SymbolView } from "../../../../ui/Symbol";
 
 import type { AdminUser } from "../../../../api/users.api";
 import { space, useTheme } from "../../../../theme";

@@ -2,7 +2,7 @@ import { Fragment } from "react";
 
 import { useTheme } from "../../../../theme";
 import { Group, GroupRow, GroupSeparator, IconButton, Surface, ThemedText } from "../../../../ui";
-import { SymbolView } from "expo-symbols";
+import { SymbolView } from "../../../../ui/Symbol";
 import { rangeLabel, type TimeRange } from "./timeRange";
 
 /** The ranges already set, each with a remove button; an empty line when there are none. */

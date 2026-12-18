@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react";
 import { View } from "react-native";
 import { router, type Href } from "expo-router";
-import { SymbolView } from "expo-symbols";
+import { SymbolView } from "../../../ui/Symbol";
 
 import { radius, space, touchTarget, useTheme } from "../../../theme";
 import { Page, PressableScale, ThemedText } from "../../../ui";

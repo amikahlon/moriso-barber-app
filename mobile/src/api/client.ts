@@ -24,6 +24,32 @@ export const apiClient = axios.create({
   },
 });
 
+/**
+ * Every signed-in request belongs to the session it started in. Signing out
+ * aborts them all, so no answer for the last person lands after they left,
+ * and no request still waiting for a token goes out with the next person's.
+ */
+let sessionRequests = new AbortController();
+
+/**
+ * After a refresh that worked, the server still said 401: the session is
+ * fine (Supabase just renewed it), so the server cannot check tokens right
+ * now. For a short while, other 401s fail as they are, without refreshing
+ * again: one refresh per request would hammer Supabase, and its rate limit
+ * would end the session for real.
+ */
+const REFUSED_AFTER_REFRESH_COOLDOWN_MS = 60 * 1000;
+let refusedAfterRefreshAt: number | null = null;
+
+const inRefreshCooldown = () =>
+  refusedAfterRefreshAt !== null && Date.now() - refusedAfterRefreshAt < REFUSED_AFTER_REFRESH_COOLDOWN_MS;
+
+export const abortSessionRequests = () => {
+  sessionRequests.abort();
+  sessionRequests = new AbortController();
+  refusedAfterRefreshAt = null;
+};
+
 const getCurrentSessionSafely = async () => {
   try {
     const { data, error } = await supabase.auth.getSession();
@@ -52,6 +78,8 @@ apiClient.interceptors.request.use(async (config) => {
     return config;
   }
 
+  // Taken before waiting for the token: an abort meanwhile still stops it.
+  config.signal ??= sessionRequests.signal;
   const { session } = await getCurrentSessionSafely();
 
   if (session?.access_token) {
@@ -69,10 +97,18 @@ apiClient.interceptors.response.use(
         return Promise.reject(error);
       }
 
-      // Already refreshed once and still refused: the session is not the problem, so sign out.
+      // Refreshed just now and still refused: the session is valid (Supabase
+      // renewed it), so this is the server's trouble, not a reason to sign the
+      // person out. The request fails like any error, with no data and no
+      // further retry; the screen offers "נסה שוב". A really dead session is
+      // caught by the refresh itself, which then signs out below.
       if (error.config?.retriedAfterRefresh) {
-        await clearStoredSupabaseSession();
-        await triggerUnauthorizedHandler();
+        refusedAfterRefreshAt = Date.now();
+        return Promise.reject(error);
+      }
+
+      // The server is refusing fresh tokens: refreshing again would not help.
+      if (inRefreshCooldown()) {
         return Promise.reject(error);
       }
 

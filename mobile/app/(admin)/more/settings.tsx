@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { View, type KeyboardTypeOptions, type TextInputProps } from "react-native";
 
 import { AdminPage } from "../../../src/features/admin/components/AdminPage";
@@ -6,7 +6,7 @@ import { useUpdateSettings } from "../../../src/features/admin/hooks";
 import { useSettingsQuery } from "../../../src/features/settings/hooks/useSettingsQuery";
 import { haptics, space } from "../../../src/theme";
 import type { BusinessSettings } from "../../../src/types";
-import { Button, IconButton, Notice, PageSection, Surface, TextField, ThemedText } from "../../../src/ui";
+import { Button, IconButton, LoadFailed, Notice, PageSection, Surface, TextField, ThemedText } from "../../../src/ui";
 
 type TextKey = "businessName" | "phone" | "address" | "googleMapsUrl" | "instagramUrl" | "facebookUrl" | "logoUrl";
 
@@ -44,17 +44,20 @@ const sections: { label: string; fields: Field[] }[] = [
 const INTERVAL_STEP = 15;
 
 export default function AdminSettingsScreen() {
-  const { data: settings, isLoading } = useSettingsQuery();
+  const { data: settings, isLoading, isLoadingError, refetch } = useSettingsQuery();
   const update = useUpdateSettings();
   const [form, setForm] = useState<Partial<BusinessSettings>>({});
   const [dirty, setDirty] = useState(false);
   const [saved, setSaved] = useState(false);
 
-  useEffect(() => {
-    if (!settings) return;
+  // The form follows the saved settings whenever they load or change.
+  // Adjusted during render, React's pattern for state that follows a prop.
+  const [syncedWith, setSyncedWith] = useState<BusinessSettings | undefined>(undefined);
+  if (settings && settings !== syncedWith) {
+    setSyncedWith(settings);
     setForm(settings);
     setDirty(false);
-  }, [settings]);
+  }
 
   const change = <K extends keyof BusinessSettings>(key: K, value: BusinessSettings[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -98,6 +101,15 @@ export default function AdminSettingsScreen() {
     return (
       <AdminPage title="פרטי העסק" back="more">
         <Surface style={{ minHeight: 320 }} accessibilityLabel="טוען הגדרות" />
+      </AdminPage>
+    );
+  }
+
+  // An empty form is not the saved details: no editing until they load.
+  if (isLoadingError) {
+    return (
+      <AdminPage title="פרטי העסק" back="more">
+        <LoadFailed what="את פרטי העסק" onRetry={() => void refetch()} />
       </AdminPage>
     );
   }

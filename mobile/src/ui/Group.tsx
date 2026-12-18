@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, View, type AccessibilityState } from "react-native";
-import { SymbolView } from "expo-symbols";
+import { SymbolView } from "./Symbol";
 import { radius, rowIconColumn, rowSeparatorInset, space, useTheme } from "../theme";
 import { ThemedText } from "./ThemedText";
 

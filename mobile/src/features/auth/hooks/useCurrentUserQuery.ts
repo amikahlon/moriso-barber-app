@@ -12,6 +12,7 @@ export const useCurrentUserQuery = () => {
     queryFn: authApi.getMe,
     enabled: !!session?.user?.id,
     staleTime: 5 * 60 * 1000,
-    retry: false,
+    // The app's default retry: a dropped connection is retried, a 4xx
+    // (signed out, account gone) is not. Layouts show UserPending meanwhile.
   });
 };

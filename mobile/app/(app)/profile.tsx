@@ -7,7 +7,7 @@
  */
 import { useState } from "react";
 import { Linking, View } from "react-native";
-import { SymbolView } from "expo-symbols";
+import { SymbolView } from "../../src/ui/Symbol";
 
 import { radius, space, touchTarget, useTheme } from "../../src/theme";
 import { Group, GroupRow, GroupSeparator, Page, PageSection, PressableScale, Surface, ThemedText } from "../../src/ui";

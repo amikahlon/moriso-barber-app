@@ -1,4 +1,19 @@
+import { isAxiosError } from "axios";
+
 import type { ConflictingBooking } from "./schedule.api";
+
+/**
+ * The request never got an answer: no connection, a timeout, or the line
+ * dropped mid-way. The server may still have acted on it.
+ */
+export function isNetworkError(error: unknown): boolean {
+  return isAxiosError(error) && !error.response;
+}
+
+/** The server took longer than the request's time limit (it may still be working on it). */
+export function isTimeoutError(error: unknown): boolean {
+  return isAxiosError(error) && (error.code === "ECONNABORTED" || error.code === "ETIMEDOUT");
+}
 
 /**
  * The bookings a schedule change would leave outside working hours, from a
@@ -28,4 +43,25 @@ export function serverErrorMessage(error: unknown, fallback: string): string {
     if (lines.length > 0) return lines.join("\n");
   }
   return fallback;
+}
+
+/** The server's words when a booking is no longer active (bookings.service). */
+const ALREADY_CANCELLED_MESSAGE = "התור כבר בוטל";
+
+/**
+ * The booking was already cancelled: usually our own earlier attempt, whose
+ * answer was lost on a weak line. The wanted outcome, so not an error.
+ */
+export function isAlreadyCancelledError(error: unknown): boolean {
+  const status = (error as { response?: { status?: number } }).response?.status;
+  return status === 400 && serverErrorMessage(error, "") === ALREADY_CANCELLED_MESSAGE;
+}
+
+/** Runs a cancel request, counting "already cancelled" as done. */
+export async function cancelOnce(cancel: () => Promise<unknown>): Promise<void> {
+  try {
+    await cancel();
+  } catch (error) {
+    if (!isAlreadyCancelledError(error)) throw error;
+  }
 }

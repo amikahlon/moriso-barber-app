@@ -1,13 +1,13 @@
 import { Fragment, useState } from "react";
 import { Alert } from "react-native";
-import { SymbolView } from "expo-symbols";
+import { SymbolView } from "../../../src/ui/Symbol";
 
 import { AdminPage } from "../../../src/features/admin/components/AdminPage";
 import { ServiceSheet, type ServiceDraft } from "../../../src/features/admin/components/services";
 import { useServicesManager } from "../../../src/features/admin/hooks";
 import { haptics, useTheme } from "../../../src/theme";
 import type { Service } from "../../../src/types";
-import { Button, Group, GroupRow, GroupSeparator, Notice, PageSection, Surface, ThemedText } from "../../../src/ui";
+import { Button, Group, GroupRow, GroupSeparator, LoadFailed, Notice, PageSection, Surface, ThemedText } from "../../../src/ui";
 
 /** "₪80 · 30 דק׳", plus "מוסתר" for a service customers don't see. */
 const serviceLine = (service: Service) =>
@@ -15,7 +15,7 @@ const serviceLine = (service: Service) =>
 
 export default function AdminServicesScreen() {
   const { colors } = useTheme();
-  const { services, isLoading, createService, updateService, deleteService } = useServicesManager();
+  const { services, isLoading, isLoadingError, refetch, createService, updateService, deleteService } = useServicesManager();
   const [editing, setEditing] = useState<Service | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [deleteFailed, setDeleteFailed] = useState(false);
@@ -61,6 +61,8 @@ export default function AdminServicesScreen() {
       <PageSection label="מה שהלקוחות רואים, לפי הסדר">
         {isLoading ? (
           <Surface style={{ minHeight: 168 }} accessibilityLabel="טוען שירותים" />
+        ) : isLoadingError ? (
+          <LoadFailed what="את השירותים" onRetry={() => void refetch()} />
         ) : sorted.length === 0 ? (
           <Surface style={{ minHeight: 72, justifyContent: "center" }}>
             <ThemedText tone="muted">עוד אין שירותים. הוסף את הראשון כדי שאפשר יהיה לקבוע תורים.</ThemedText>

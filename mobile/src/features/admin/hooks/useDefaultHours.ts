@@ -36,6 +36,9 @@ export const useDefaultHours = () => {
   return {
     defaultHours: query.data ?? [],
     isLoading: query.isLoading,
+    /** The first load failed: nothing to show, so the screen offers a retry instead of an empty list. */
+    isLoadingError: query.isLoadingError,
+    refetch: query.refetch,
     addHour,
     removeHour,
   };

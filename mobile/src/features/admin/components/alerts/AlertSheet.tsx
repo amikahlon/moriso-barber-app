@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { View } from "react-native";
 
 import { haptics, space } from "../../../../theme";
@@ -37,14 +37,19 @@ export function AlertSheet({
   const [errors, setErrors] = useState<{ title?: string; body?: string }>({});
   const [failed, setFailed] = useState(false);
 
-  useEffect(() => {
-    if (!visible) return;
-    setTitle(alert?.title ?? "");
-    setBody(alert?.body ?? "");
-    setIsActive(alert?.isActive ?? true);
-    setErrors({});
-    setFailed(false);
-  }, [visible, alert]);
+  // A fresh form each time the sheet opens (or opens on another message).
+  // Adjusted during render, React's pattern for state that follows a prop.
+  const [shownFor, setShownFor] = useState<{ visible: boolean; alert: Alert | null }>({ visible: false, alert: null });
+  if (shownFor.visible !== visible || shownFor.alert !== alert) {
+    setShownFor({ visible, alert });
+    if (visible) {
+      setTitle(alert?.title ?? "");
+      setBody(alert?.body ?? "");
+      setIsActive(alert?.isActive ?? true);
+      setErrors({});
+      setFailed(false);
+    }
+  }
 
   const submit = async () => {
     const next = {

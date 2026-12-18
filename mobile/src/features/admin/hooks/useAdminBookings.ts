@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useIsFocused } from "expo-router";
 
 import { bookingsApi } from "../../../api";
 import { adminKeys } from "../constants/queryKeys";
@@ -11,6 +12,8 @@ import { groupByDate, isCancelled } from "../model";
  * what is going to happen, not what was called off.
  */
 export function useAdminBookings(from: string, to: string) {
+  // Tabs stay mounted: only the screen in view keeps polling.
+  const isFocused = useIsFocused();
   const query = useQuery({
     queryKey: adminKeys.bookingsRange(from, to),
     queryFn: () => bookingsApi.getRange(from, to),
@@ -18,6 +21,7 @@ export function useAdminBookings(from: string, to: string) {
     refetchOnMount: "always",
     refetchInterval: 60 * 1000,
     placeholderData: (previous) => previous,
+    subscribed: isFocused,
   });
 
   const byDate = useMemo(() => groupByDate((query.data ?? []).filter((booking) => !isCancelled(booking))), [query.data]);

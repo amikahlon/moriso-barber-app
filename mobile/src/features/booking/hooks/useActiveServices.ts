@@ -21,7 +21,8 @@ export function useActiveServices() {
   return {
     services,
     isLoading: query.isLoading,
-    isError: query.isError,
+    // A failed refresh keeps the services already shown; only a failed first load is an error.
+    isError: query.isLoadingError,
     refetch: query.refetch,
   };
 }

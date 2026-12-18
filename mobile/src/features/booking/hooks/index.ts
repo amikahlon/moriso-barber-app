@@ -5,4 +5,4 @@ export { useAvailableSlots } from "./useAvailableSlots";
 export { useCreateBooking } from "./useCreateBooking";
 export { useCancelBooking } from "./useCancelBooking";
 export { useConfirmCancelBooking } from "./useConfirmCancelBooking";
-export { useBookingFlow, type BookingFlow, type ConfirmedBooking } from "./useBookingFlow";
+export { useBookingFlow, type ConfirmedBooking } from "./useBookingFlow";

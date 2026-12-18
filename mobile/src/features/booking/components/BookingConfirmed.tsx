@@ -1,6 +1,6 @@
 import { View } from "react-native";
 import Animated, { FadeInDown, useReducedMotion, FadeIn } from "react-native-reanimated";
-import { SymbolView } from "expo-symbols";
+import { SymbolView } from "../../../ui/Symbol";
 import { easing, space, useTheme } from "../../../theme";
 import { Button, Group, GroupRow, GroupSeparator, ThemedText } from "../../../ui";
 import type { ConfirmedBooking } from "../hooks/useBookingFlow";

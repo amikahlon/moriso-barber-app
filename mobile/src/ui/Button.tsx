@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { ActivityIndicator, type StyleProp, type ViewStyle } from "react-native";
-import { SymbolView, type SFSymbol } from "expo-symbols";
+import { SymbolView, type SFSymbol } from "./Symbol";
 import { elevation, radius, space, touchTarget, useTheme } from "../theme";
 import { Glass } from "./Glass";
 import { PressableScale, type PressableScaleProps } from "./PressableScale";

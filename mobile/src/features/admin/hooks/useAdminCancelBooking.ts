@@ -4,7 +4,7 @@ import { Alert } from "react-native";
 import { haptics } from "../../../theme";
 import type { Booking } from "../../../types";
 import { customerName, isGuest } from "../model";
-import { useCancelBooking } from "./useCancelBooking";
+import { useAdminCancelMutation } from "./useAdminCancelMutation";
 
 /**
  * The admin's cancel: a destructive confirmation naming the customer and time,
@@ -12,7 +12,7 @@ import { useCancelBooking } from "./useCancelBooking";
  * through; the failed booking id lets the caller show an inline error.
  */
 export function useAdminCancelBooking() {
-  const cancelBooking = useCancelBooking();
+  const cancelBooking = useAdminCancelMutation();
   const [failedId, setFailedId] = useState<string | null>(null);
 
   const confirmCancel = (booking: Booking, onCancelled?: () => void) => {

@@ -10,4 +10,8 @@ export const adminKeys = {
   bookingsRange: (from: string, to: string) => ["admin-bookings", "range", from, to] as const,
   users: ["admin-users"] as const,
   defaultHours: ["admin-default-hours"] as const,
+  alerts: ["admin-alerts"] as const,
+  services: ["admin-services"] as const,
+  punchCard: (userId: string) => ["admin-punch-card", userId] as const,
+  slots: (date: string | null, length: number) => ["admin-slots", date, length] as const,
 };

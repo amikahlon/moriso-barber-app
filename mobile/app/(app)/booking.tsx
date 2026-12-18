@@ -39,7 +39,9 @@ export default function BookingScreen() {
 
   // Leaving the tab after booking returns it to an empty form.
   const confirmedRef = useRef(confirmed);
-  confirmedRef.current = confirmed;
+  useEffect(() => {
+    confirmedRef.current = confirmed;
+  }, [confirmed]);
   useFocusEffect(
     useCallback(
       () => () => {

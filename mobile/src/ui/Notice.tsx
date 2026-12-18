@@ -1,5 +1,5 @@
 import { View, type StyleProp, type ViewStyle } from "react-native";
-import { SymbolView } from "expo-symbols";
+import { SymbolView } from "./Symbol";
 import { radius, space, useTheme } from "../theme";
 import { ThemedText } from "./ThemedText";
 

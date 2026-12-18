@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { Alert, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 
@@ -48,14 +48,16 @@ export function DayHoursSheet({
   const [failure, setFailure] = useState<string>();
   const [blockNote, setBlockNote] = useState<ConflictingBooking[] | null>(null);
 
-  useEffect(() => {
-    if (!day) return;
+  // A fresh sheet for every day. Adjusted during render, React's pattern for state that follows a prop.
+  const [shownDate, setShownDate] = useState<string | undefined>(undefined);
+  // Closing counts too (undefined), so reopening the same day starts fresh.
+  if (day?.date !== shownDate) {
+    setShownDate(day?.date);
     setEditing(false);
     setPending(null);
     setFailure(undefined);
     setBlockNote(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [day?.date]);
+  }
 
   if (!day?.openDayId) return <Sheet visible={false} title="" onClose={onClose}>{null}</Sheet>;
   const openDayId = day.openDayId;

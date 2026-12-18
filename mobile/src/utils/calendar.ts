@@ -49,7 +49,7 @@ export const createCalendarCells = (monthDate: Date) => {
     0,
     0,
   );
-  const cells: Array<Date | null> = [];
+  const cells: (Date | null)[] = [];
 
   for (let index = 0; index < firstDayOfMonth.getDay(); index += 1) {
     cells.push(null);
@@ -73,7 +73,7 @@ export const createCalendarRows = (
   options: { reverseWeeks?: boolean } = {},
 ) => {
   const cells = createCalendarCells(monthDate);
-  const rows: Array<Array<Date | null>> = [];
+  const rows: (Date | null)[][] = [];
 
   for (let index = 0; index < cells.length; index += 7) {
     const row = cells.slice(index, index + 7);

@@ -1,4 +1,4 @@
-import { SymbolView, type SFSymbol } from "expo-symbols";
+import { SymbolView, type SFSymbol } from "./Symbol";
 
 import { radius, useTheme } from "../theme";
 import { PressableScale } from "./PressableScale";

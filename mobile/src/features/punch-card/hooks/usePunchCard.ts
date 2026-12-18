@@ -1,30 +1,22 @@
-import { useCallback } from "react";
-import { useFocusEffect } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 
 import { punchCardsApi } from "../../../api";
-import { useAuth } from "../../../hooks";
-
-export const punchCardQueryKey = ["punch-card", "me"] as const;
+import { useAuth, useRefetchOnRefocus } from "../../../hooks";
+import { punchCardQueryKeys } from "../constants/queryKeys";
 
 /**
  * The signed-in customer's punch card. The barber punches it in the shop, so
- * it is fetched again every time the screen comes into focus.
+ * it is fetched again every time the screen comes back into focus.
  */
 export function usePunchCard() {
   const { isAuthenticated } = useAuth();
   const query = useQuery({
-    queryKey: punchCardQueryKey,
+    queryKey: punchCardQueryKeys.mine,
     queryFn: punchCardsApi.getMine,
     enabled: isAuthenticated,
   });
 
-  const { refetch } = query;
-  useFocusEffect(
-    useCallback(() => {
-      if (isAuthenticated) void refetch();
-    }, [isAuthenticated, refetch]),
-  );
+  useRefetchOnRefocus(query.refetch, isAuthenticated);
 
   return query;
 }

@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { SymbolView } from "expo-symbols";
+import { SymbolView } from "../../../ui/Symbol";
 
 import { useTheme } from "../../../theme";
 import { Badge, Group, GroupRow } from "../../../ui";

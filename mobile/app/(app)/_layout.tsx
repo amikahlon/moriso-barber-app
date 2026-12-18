@@ -7,7 +7,7 @@
 import { Redirect, Slot, usePathname, useSegments } from "expo-router";
 import { NativeTabs } from "expo-router/unstable-native-tabs";
 
-import { LaunchScreen } from "../../src/features/launch";
+import { LaunchScreen, UserPending } from "../../src/features/launch";
 import { useCurrentUserQuery } from "../../src/features/auth/hooks";
 import { useAuth } from "../../src/hooks";
 import { useTheme } from "../../src/theme";
@@ -26,8 +26,9 @@ export default function AppLayout() {
   if (!isAuthenticated && !isHomeRoute) {
     return <Redirect href="/(auth)/login" />;
   }
-  if (isAuthenticated && currentUserQuery.isLoading) {
-    return <LaunchScreen />;
+  // The role decides which app to show: never guess it from a failed load.
+  if (isAuthenticated && !currentUserQuery.data) {
+    return <UserPending query={currentUserQuery} />;
   }
   if (currentUserQuery.data?.role === "admin") {
     return <Redirect href="/(admin)/calendar" />;

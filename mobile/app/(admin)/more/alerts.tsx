@@ -7,12 +7,12 @@ import { useAlertsManager } from "../../../src/features/admin/hooks";
 import { relativeAge } from "../../../src/features/home/model";
 import { haptics } from "../../../src/theme";
 import type { Alert } from "../../../src/types";
-import { Button, Group, GroupRow, GroupSeparator, Notice, PageSection, Surface, ThemedText, Toggle } from "../../../src/ui";
+import { Button, Group, GroupRow, GroupSeparator, LoadFailed, Notice, PageSection, Surface, ThemedText, Toggle } from "../../../src/ui";
 
 const newestFirst = (a: Alert, b: Alert) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
 
 export default function AdminAlertsScreen() {
-  const { alerts, isLoading, createAlert, updateAlert, deleteAlert } = useAlertsManager();
+  const { alerts, isLoading, isLoadingError, refetch, createAlert, updateAlert, deleteAlert } = useAlertsManager();
   const [editing, setEditing] = useState<Alert | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [failed, setFailed] = useState<string>();
@@ -92,6 +92,8 @@ export default function AdminAlertsScreen() {
 
       {isLoading ? (
         <Surface style={{ minHeight: 140 }} accessibilityLabel="טוען הודעות" />
+      ) : isLoadingError ? (
+        <LoadFailed what="את ההודעות" onRetry={() => void refetch()} />
       ) : alerts.length === 0 ? (
         <Surface style={{ minHeight: 72, justifyContent: "center" }}>
           <ThemedText tone="muted">עוד אין הודעות. הודעה מופיעה ללקוחות בעמוד הבית, למשל על חופשה או שינוי שעות.</ThemedText>

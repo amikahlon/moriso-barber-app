@@ -1,5 +1,6 @@
 import { apiClient } from "./client";
 import type { AdminCreateBookingDto, Booking, CreateBookingDto } from "../types";
+import { extractTime } from "./parse";
 
 interface RawBookingService {
   id?: string;
@@ -52,12 +53,6 @@ const isBookingStatus = (value: unknown): value is Booking["status"] =>
 
 const readString = (value: unknown, fallback = "") =>
   typeof value === "string" ? value : fallback;
-
-const extractTime = (raw: unknown): string => {
-  if (typeof raw !== "string") return "";
-  if (raw.includes("T")) return raw.split("T")[1].slice(0, 5);
-  return raw.slice(0, 5);
-};
 
 const isRawBooking = (data: unknown): data is RawBooking =>
   !!data &&
@@ -122,8 +117,8 @@ const mapBooking = (raw: RawBooking): Booking => {
 };
 
 export const bookingsApi = {
-  getMyBooking: async (): Promise<Booking[]> => {
-    const { data } = await apiClient.get<RawBookingsResponse>("/bookings/my");
+  getMyBooking: async ({ timeout }: { timeout?: number } = {}): Promise<Booking[]> => {
+    const { data } = await apiClient.get<RawBookingsResponse>("/bookings/my", { timeout });
     return normalizeBookingsResponse(data).map(mapBooking);
   },
 

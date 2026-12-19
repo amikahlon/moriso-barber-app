@@ -6,6 +6,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { AuthProvider } from "../src/features/auth/providers/AuthProvider";
 import { useSplashHandoff } from "../src/features/launch";
 import { OfflineBanner } from "../src/features/network/OfflineBanner";
+import { useRefreshOnResume } from "../src/features/network/useRefreshOnResume";
 import { useNotificationRouting } from "../src/features/notifications/hooks";
 import { queryClient } from "../src/lib/queryClient";
 import { useAuth } from "../src/hooks";
@@ -26,6 +27,12 @@ function NotificationRouting() {
   return null;
 }
 
+/** Back after 30 seconds or more away: the customer's data refreshes in the background. */
+function RefreshOnResume() {
+  useRefreshOnResume();
+  return null;
+}
+
 export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
@@ -33,6 +40,7 @@ export default function RootLayout() {
         <AuthProvider>
           <SplashHandoff />
           <NotificationRouting />
+          <RefreshOnResume />
           <StatusBar style="auto" />
           <Stack screenOptions={{ headerShown: false }} />
           <OfflineBanner />

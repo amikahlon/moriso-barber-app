@@ -7,7 +7,8 @@
  * useBookingFlow; the page frame (title, safe areas, keyboard) is the shared Page.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type ScrollViewInstance } from "react-native";
+import { Platform, type ScrollViewInstance } from "react-native";
+import { initialWindowMetrics } from "react-native-safe-area-context";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 
@@ -28,6 +29,14 @@ type SectionKey = "day" | "time" | "submit";
 
 /** Long enough for the tab switch to be on screen before the form empties. */
 const LEAVE_CLEAR_DELAY_MS = 400;
+
+/**
+ * Scroll offsets are in content coordinates and the top of the screen is under the
+ * status bar, so a section lands below it. On iOS the page's top is -statusBar
+ * (the Page's native insets). The app is portrait-only: the launch insets hold.
+ */
+const STATUS_BAR = initialWindowMetrics?.insets.top ?? 0;
+const PAGE_TOP = Platform.OS === "ios" ? -STATUS_BAR : 0;
 
 export default function BookingScreen() {
   const { colors } = useTheme();
@@ -68,7 +77,7 @@ export default function BookingScreen() {
           reset();
           setNoteOpen(false);
           sectionY.current = {};
-          scrollRef.current?.scrollTo({ y: 0, animated: false });
+          scrollRef.current?.scrollTo({ y: PAGE_TOP, animated: false });
         }, LEAVE_CLEAR_DELAY_MS);
       };
     }, [reset]),
@@ -76,7 +85,7 @@ export default function BookingScreen() {
 
   const scrollTo = (key: SectionKey) => {
     const y = sectionY.current[key];
-    if (y !== undefined) scrollRef.current?.scrollTo({ y: Math.max(0, y - space.lg), animated: true });
+    if (y !== undefined) scrollRef.current?.scrollTo({ y: Math.max(PAGE_TOP, y - STATUS_BAR - space.lg), animated: true });
   };
 
   // A step that is about to appear has no position yet: remember it, and
@@ -108,6 +117,24 @@ export default function BookingScreen() {
     if (lost) scrollTo("time");
   }, [lost]);
 
+  // Pull to refresh starts over: an empty form, and the services and open days
+  // fetched again (the times follow once a service and a day are picked). The cached
+  // lists stay on screen while they reload.
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = async () => {
+    setRefreshing(true);
+    cancelClear();
+    reset();
+    setNoteOpen(false);
+    pendingScroll.current = null;
+    sectionY.current = {};
+    try {
+      await Promise.all([flow.services.refetch(), flow.days.refetch()]);
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   const nextDay = () => {
     const index = flow.days.items.findIndex((d) => d.date === flow.date);
     const next = flow.days.items[index + 1];
@@ -115,7 +142,7 @@ export default function BookingScreen() {
   };
 
   return (
-    <Page title="קביעת תור" ref={scrollRef}>
+    <Page title="קביעת תור" ref={scrollRef} onRefresh={() => void refresh()} refreshing={refreshing}>
           {flow.confirmed ? (
             <BookingConfirmed
               booking={flow.confirmed}

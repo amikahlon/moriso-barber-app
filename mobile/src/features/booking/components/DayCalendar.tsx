@@ -10,7 +10,9 @@ const WEEKDAY_INITIALS = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"
 
 /** One column: equal shares from a zero basis, whatever the cell holds. */
 const CELL = { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, alignItems: "center" } as const;
-const DAY_SIZE = 40;
+const DAY_SIZE = 42;
+/** The "היום" tag hangs this far below today's tile (the rows leave room for it). */
+const TAG_DROP = 7;
 
 interface DayCalendarProps {
   days: DayOption[];
@@ -22,10 +24,14 @@ interface DayCalendarProps {
 }
 
 /**
- * The open days on a month calendar, Sunday on the right. Open days are cream
- * circles with a dark number; the picked day is solid coffee; closed and past
- * days fade and do nothing; a coffee dot marks today. The arrows only reach
- * months that have an open day. Content only; the screen puts it in a sheet.
+ * The open days on a month calendar, Sunday on the right, in the booking-tool
+ * convention (Cal.com, Calendly): a day you can book is a filled tile with a bold
+ * number, the picked day a solid coffee tile, a day you cannot book (closed or
+ * past) only a gray number with no shape, a past day fainter and crossed by one
+ * diagonal stroke. Today has a coffee ring, a coffee number and a small "היום" tag
+ * hanging off its lower edge: clear at a glance, and a different kind of mark from
+ * the picked day's solid fill.
+ * The arrows only reach months that have an open day.
  */
 export function DayCalendar({ days, selected, onSelect, isLoading, isError, onRetry }: DayCalendarProps) {
   const { colors } = useTheme();
@@ -100,7 +106,7 @@ export function DayCalendar({ days, selected, onSelect, isLoading, isError, onRe
         ))}
       </View>
 
-      <View accessibilityRole="radiogroup" style={{ gap: space.xs }}>
+      <View accessibilityRole="radiogroup" style={{ gap: space.md }}>
         {rows.map((row, rowIndex) => (
           <View key={rowIndex} style={{ flexDirection: "row-reverse" }}>
             {row.map((date, cellIndex) => {
@@ -109,12 +115,14 @@ export function DayCalendar({ days, selected, onSelect, isLoading, isError, onRe
               const open = openKeys.has(key);
               const isSelected = key === selected;
               const today = key === todayKey;
+              const past = key < todayKey;
+              const state = open ? "פנוי" : past ? "עבר" : "סגור";
 
               return (
                 <View key={key} style={CELL}>
                   <Pressable
                     accessibilityRole="radio"
-                    accessibilityLabel={`${fullDateLabel(key)}${open ? "" : ", סגור"}`}
+                    accessibilityLabel={`${fullDateLabel(key)}${today ? ", היום" : ""}, ${state}`}
                     accessibilityState={{ selected: isSelected, disabled: !open }}
                     disabled={!open}
                     onPress={() => {
@@ -126,37 +134,66 @@ export function DayCalendar({ days, selected, onSelect, isLoading, isError, onRe
                     style={({ pressed }) => ({
                       width: DAY_SIZE,
                       height: DAY_SIZE,
-                      borderRadius: radius.capsule,
+                      borderRadius: radius.sm,
+                      borderCurve: "continuous",
                       alignItems: "center",
                       justifyContent: "center",
-                      backgroundColor: isSelected ? colors.accent : open ? colors.background : "transparent",
+                      backgroundColor: isSelected ? colors.accent : open ? colors.surfaceMuted : "transparent",
+                      borderWidth: today && !isSelected ? 1.5 : 0,
+                      borderColor: colors.accent,
                       opacity: pressed ? 0.6 : 1,
                     })}
                   >
                     <ThemedText
                       variant="subhead"
-                      tone={isSelected ? "onAccent" : open ? "primary" : "muted"}
+                      tone={isSelected ? "onAccent" : today ? "accent" : open ? "primary" : "muted"}
                       chrome
                       align="center"
                       style={{
-                        fontWeight: open ? "600" : "400",
+                        fontWeight: open || today ? "700" : "400",
                         fontVariant: ["tabular-nums"],
-                        opacity: open ? 1 : 0.45,
+                        opacity: open || today ? 1 : past ? 0.3 : 0.5,
                       }}
                     >
                       {date.getDate()}
                     </ThemedText>
-                    {today ? (
+                    {past ? (
+                      // A diagonal stroke: gone, not just closed.
                       <View
                         style={{
                           position: "absolute",
-                          bottom: 5,
-                          width: 4,
-                          height: 4,
-                          borderRadius: 2,
-                          backgroundColor: isSelected ? colors.onAccent : colors.accent,
+                          width: DAY_SIZE * 0.62,
+                          height: 1.5,
+                          borderRadius: 1,
+                          backgroundColor: colors.textMuted,
+                          opacity: 0.55,
+                          transform: [{ rotate: "-45deg" }],
                         }}
                       />
+                    ) : null}
+                    {today ? (
+                      // A small tag hanging off the tile's lower edge: unmistakably today,
+                      // and different in kind from the picked day's solid fill.
+                      <View
+                        style={{
+                          position: "absolute",
+                          bottom: -TAG_DROP,
+                          paddingHorizontal: 5,
+                          borderRadius: radius.capsule,
+                          backgroundColor: isSelected ? colors.onAccent : colors.accent,
+                          borderWidth: isSelected ? 1 : 0,
+                          borderColor: colors.accent,
+                        }}
+                      >
+                        <ThemedText
+                          variant="caption"
+                          tone={isSelected ? "accent" : "onAccent"}
+                          maxFontSizeMultiplier={1}
+                          style={{ fontSize: 10, lineHeight: 14, fontWeight: "700" }}
+                        >
+                          היום
+                        </ThemedText>
+                      </View>
                     ) : null}
                   </Pressable>
                 </View>

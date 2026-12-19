@@ -8,13 +8,15 @@ import {
   type ScrollViewInstance,
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useScreenInsets } from "../hooks/useScreenInsets";
 import { screenPadding, sectionGap, space, useTheme } from "../theme";
 import { BrandTitle } from "./BrandTitle";
 import { ThemedText } from "./ThemedText";
 
-/** Clears the floating tab bar (customer app) at the bottom of a page. */
+/** Clears the floating tab bar (customer app) at the bottom of a page (Android; iOS insets it natively). */
 export const TAB_BAR_CLEARANCE = 96;
+
+const isIOS = Platform.OS === "ios";
 
 interface PageProps {
   title: string;
@@ -35,9 +37,15 @@ interface PageProps {
  * A page on the cream background: a large title in the content (tab roots have
  * no stack header, so this approximates the iOS large title), then sections
  * at the section gap. Owns the safe areas, the keyboard and pull to refresh.
+ *
+ * Safe areas on iOS are native (`contentInsetAdjustmentBehavior="automatic"`):
+ * UIKit insets the content below the status bar and above the tab bar or home
+ * indicator during layout, so nothing shifts when a tab opens, and the refresh
+ * spinner sits right under the status bar. Android has no such behavior: the
+ * insets are padding there, and the spinner is offset below the status bar.
  */
 export function Page({ title, children, ref, onRefresh, refreshing = false, bottom = "tabBar", header, accessory }: PageProps) {
-  const insets = useSafeAreaInsets();
+  const insets = useScreenInsets();
   const { scheme, colors } = useTheme();
 
   return (
@@ -49,12 +57,20 @@ export function Page({ title, children, ref, onRefresh, refreshing = false, bott
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
           showsVerticalScrollIndicator={false}
+          contentInsetAdjustmentBehavior="automatic"
           refreshControl={
-            onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} /> : undefined
+            onRefresh ? (
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={onRefresh}
+                tintColor={colors.accent}
+                progressViewOffset={insets.top}
+              />
+            ) : undefined
           }
           contentContainerStyle={{
-            paddingTop: insets.top + space.lg,
-            paddingBottom: insets.bottom + (bottom === "tabBar" ? TAB_BAR_CLEARANCE : space.huge),
+            paddingTop: (isIOS ? 0 : insets.top) + space.lg,
+            paddingBottom: isIOS ? space.huge : insets.bottom + (bottom === "tabBar" ? TAB_BAR_CLEARANCE : space.huge),
             paddingHorizontal: screenPadding,
             gap: sectionGap,
           }}

@@ -98,10 +98,14 @@ staggered 70ms on the first render only; later punches land at once. Full card: 
 wears a halo and one sweep of light crosses the card (rare tier, the delight budget). Tap flips
 the card (rotateY, 560ms timed ease-in-out, selection haptic; not a spring: its settling tail
 left the text soft for a moment. At rest the visible face has no transform at all) to "איך זה עובד" in three short lines; under Reduce
-Motion it crossfades and nothing stamps or shines. Under the card: one title + one muted line
-(`progressCopy`). With an upcoming booking: that booking as one row (date, time, service,
-countdown; opens "התורים שלי") and a small plain "קביעת תור נוסף". Without one: a secondary
-"קביעת התור הבא" / "קביעת התור החינמי". No primary
+Motion it crossfades and nothing stamps or shines. Under the card: `PunchProgress`, "נותרו לך 3 ניקובים עד לתספורת חינם" as one
+typographic block on a white sheet: a thin coffee display numeral, a hairline, then three
+short lines (muted lead, "ניקובים" title w800, coffee "עד לתספורת חינם" with a small gift).
+Full card: a coffee gift in the numeral's place, "הכרטיסייה מלאה / התספורת הבאה / עלינו"
+(`remainingCopy`). Tried and rejected: a "next punch" stamp card. With an upcoming booking:
+one small line under it, "התור הבא: <date> · <time>" (opens "התורים שלי") on the right and
+a coffee "+ תור נוסף" on the left. Without one: a secondary "קביעת התור הבא" /
+"קביעת התור החינמי". No primary
 button here: the coffee card is the screen's one coffee mass. Refetched on every focus (the
 barber punches in the shop) and on pull. Loading: a card-shaped muted placeholder. Error:
 InlineMessage with "נסה שוב". Data: `GET /punch-cards/me` (server 003_punch_cards.sql).
@@ -178,6 +182,17 @@ uses the one gradient).
   matching Material Symbol on Android (a plain SF name draws nothing there). A new SF
   Symbol needs its Material pair in `src/ui/Symbol.tsx`.
   Exception: brand glyphs with no symbol (Instagram via Ionicons).
+- Safe areas, iOS: native. Page and home scroll views use
+  `contentInsetAdjustmentBehavior="automatic"`, with no manual top or bottom inset padding.
+  UIKit insets the content below the status bar and above the tab bar or home indicator during
+  layout: nothing shifts when a tab opens, and the refresh spinner lands under the status bar.
+  At rest the offset is `-statusBar`, so code that scrolls (booking) or reads the offset
+  (home's backdrop) accounts for it. Home uses the same native insets.
+  Android has no such behavior: there the insets are padding, from `useScreenInsets`
+  (`src/hooks`), never `useSafeAreaInsets` in a tab. Each NativeTabs tab has its own
+  SafeAreaProvider: a tab shown for the first time measures while still detached and reports
+  a top inset of 0 for a frame. The hook never goes below the window's launch insets (the app
+  is portrait-only).
 - Copy: Hebrew, right-aligned, no em-dashes, no exclamation voice.
 
 ### Migration (page by page)
@@ -188,9 +203,13 @@ here. Order to be decided per screen with the user.
 Migrated:
 - Booking (`app/(app)/booking.tsx`), one page in decision order under small muted section
   labels (the iOS grouped-list header, not titles): "שירות", a single-choice Group (name and
-  price only, the picked one in coffee with a check); "מתי", one sheet holding a month calendar (`DayCalendar`, Sunday on the right; open days
-  cream circles with a dark number, the picked day solid coffee, closed/past days faded and
-  inert, a coffee dot for today; arrows only between months that have an open day; first
+  price only, the picked one in coffee with a check); "מתי", one sheet holding a month calendar (`DayCalendar`, Sunday on the right, in the
+  booking-tool convention (Cal.com): bookable = filled `surfaceMuted` tile (radius sm) with a
+  bold number, picked = solid coffee tile, closed = gray number with no shape, past = fainter
+  gray crossed by one diagonal stroke; today = coffee ring, coffee number and a small
+  "היום" tag hanging off the tile's lower edge (rows 12 apart to leave it room). No legend. Rejected: a coffee tint with a ring for
+  today, and a coffee-outlined white circle with crossed-out past days and "היום" under today
+  (both unclear); arrows only between months that have an open day; first
   open day preselected. Replaced the sideways day strip at the user's request), a
   hairline, and the free times as one flat grid, 4 per row, no day-part grouping, earliest
   top right (built as explicit row-reverse rows of 4 with zero-basis cells, not a wrapping
@@ -241,7 +260,10 @@ Migrated:
   "ערב טוב," thin, the first name bold coffee), a small coffee label (caption w700) under it.
   The next booking sits on the glass as a white ticket (`BookingTicket`): display time with
   the coffee countdown badge beside it, the day under it, a dashed tear line, the service with
-  scissors on the stub. Buttons, links and the long-press menu unchanged. InviteHero's line
+  scissors on the stub, and the shop's contacts (navigate, call) as two small round icons on
+  the stub's end. Under the ticket one quiet line of type, no boxes: "ניהול תורים ‹" (with
+  "· עוד N" muted; Link, long-press cancel menu) right, "+ תור נוסף" left. Rejected: a row of
+  four white action tiles (cluttered). InviteHero's line
   "הכיסא מחכה לך" uses `BrandTitle`.
   Guests: `GuestHero` (user request, Dec 2026): "ברוכים הבאים" in large title between two coffee hairlines (the logo's "— BARBER SHOP —"), "ברוכים" thin (200) and "הבאים" bold coffee,
   and two full-width buttons: coffee primary "הרשמה" and a white "התחברות". Rejected: the blank
@@ -411,6 +433,63 @@ Chrome text (buttons, chips, section titles) caps at 1.3x; body text is unbounde
   `layoutTransition` (260ms ease-out). Navigation transitions stay native.
 - No decorative loops. The home photo's stretch, drift and the updates strip are the only
   scroll-linked motion.
+
+### Data freshness (refresh)
+TanStack Query's own mechanisms only (staleTime, refetchInterval, invalidation,
+focusManager, onlineManager). No hand-rolled timers.
+Rule: a refresh never shows a loading state. Cached data stays on screen while it refetches
+(`isFetching`, never `isLoading`), and a failed refetch keeps the old data. Lists key by id,
+and structural sharing leaves unchanged data alone, so nothing flickers or jumps.
+- **Back from the background** (`src/lib/queryClient.ts`): AppState drives `focusManager`,
+  so returning to the app refetches every active query that is stale.
+- **Away 30 seconds or more** (`useRefreshOnResume`, `src/features/network`, mounted once in
+  `app/_layout.tsx`):
+  - What it covers: the customer's data, which is the barber's messages (`alerts`), settings,
+    services, my booking and my punch card. They are invalidated with `cancelRefetch: false`.
+  - What happens to it: the queries on screen refetch now. The rest refetch when their screen
+    next subscribes.
+  - No double request: it joins a fetch already running (the focus refetch, a poll) instead of
+    sending a second one.
+  - Shorter absences do nothing: a glance at a message, the control center.
+  - Offline at that moment: `refetchType: "none"`. Nothing is sent, the queries are only marked
+    stale, and `refetchOnReconnect` fetches them when the connection returns.
+  - Not on the list: slots and open days, and the admin screens. Those keep their own rules
+    (below).
+- **Per query:**
+
+  | Query | staleTime | Polls | Also |
+  |---|---|---|---|
+  | `alerts` (home notice board) | 1 min | every 3 min, only while home is in view | |
+  | `settings` (booking open, business details) | 1 min | none | |
+  | `my-booking` | 0 | every 1 min, only on the screen in view (`subscribed: isFocused`) | |
+  | `punch-card/me` | 0 | none | refetched on every refocus (`useRefetchOnRefocus`) |
+  | `slots`, `open-days` | 0, gcTime 0 | 15 s / 1 min while in view | refetched on mount, on focus ("always") and on refocus |
+  | `booking-services` | 10 min | none | |
+  | admin calendar / bookings | 30 s | bookings every 1 min | refetched on mount ("always") |
+  | other admin lists | 2 to 5 min | none | |
+
+  Every interval pauses in the background (`refetchIntervalInBackground` stays off).
+- **Push notifications** (`useNotificationRouting`): an arriving notification invalidates
+  what it is about, which is the punch card, my booking, and the admin bookings and calendar.
+- **Pull to refresh:** home refetches all active queries, and the punch card refetches its
+  card and the booking. The booking screen starts over: an empty form, and the services and open
+  days refetched. Both use the screen's own `refreshing` state (not `isFetching`).
+  The spinner's place: on Page screens, native (see Safe areas). On home (iOS) the logo
+  capsule stays fixed, and the native spinner would land mid-photo. So the gesture stays the
+  native RefreshControl, but its spinner is hidden (`tintColor` transparent). `BrandBar`
+  shows a native ActivityIndicator tucked behind the capsule that slides out and fades in
+  with the pull: `scrollY`, on the UI thread, fully out at 56pt. It turns while refreshing
+  and tucks back when the content returns. Like the native one, once a refresh ends it
+  shrinks away (scale 0.5, fade, 180ms) even while the finger still pulls, and returns only
+  on the next pull from rest.
+  Rejected: the capsule riding down with the pull, and a scroll area starting under the
+  capsule (UIKit ignored the custom inset). Android: the native disc, `progressViewOffset`
+  at the capsule's bottom edge.
+- **Network** (`queryClient` defaults):
+  - `networkMode: "always"`: with no connection a request fails at once, and the screen shows
+    its error state with "נסה שוב".
+  - Retries: two more tries on a dropped line, one on a timeout, none on a 4xx.
+  - Mutations never retry.
 
 ### Risk register
 1. **RISK: liquid glass on the hero, over the real shop photo.**

@@ -1,16 +1,16 @@
 /**
  * "הכרטיסייה שלי": the customer's punch card. The card is the screen's one
- * signature element (tap to flip to "how it works"); under it, one line on
- * where they stand, then the next booking if there is one (with a small
- * "book another" link) or a button to book the next haircut.
+ * signature element (tap to flip to "how it works"); under it, "נותרו לך N
+ * ניקובים עד לתספורת חינם" as one typographic block, then either a small line
+ * with the next booking and "תור נוסף", or a button to book the next haircut.
  */
 import { useState } from "react";
 import { View } from "react-native";
 import { router } from "expo-router";
 
 import { radius, space, useTheme } from "../../src/theme";
-import { Button, InlineMessage, Page, Surface, ThemedText } from "../../src/ui";
-import { progressCopy, PunchCardView, UpcomingBookingRow, usePunchCard } from "../../src/features/punch-card";
+import { Button, InlineMessage, Page, Surface } from "../../src/ui";
+import { PunchCardView, PunchProgress, usePunchCard } from "../../src/features/punch-card";
 import { useMyBooking } from "../../src/features/home/hooks";
 
 /** Same proportions as the card, so the page keeps its shape while loading. */
@@ -33,33 +33,22 @@ export default function PunchCardScreen() {
 
   let content;
   if (card) {
-    const copy = progressCopy(card, !!booking);
     const openBooking = () => router.navigate("/(app)/booking");
     content = (
       <>
         <PunchCardView card={card} />
-        <View style={{ gap: space.lg }}>
-          <View style={{ gap: space.xs }}>
-            <ThemedText variant="title" accessibilityRole="header">
-              {copy.title}
-            </ThemedText>
-            <ThemedText variant="body" tone="muted">
-              {copy.message}
-            </ThemedText>
+        {isBookingLoading ? null : (
+          <View style={{ gap: space.lg }}>
+            <PunchProgress card={card} booking={booking ?? null} onBookAnother={openBooking} />
+            {booking ? null : (
+              <Button
+                label={card.isRewardReady ? "קביעת התור החינמי" : "קביעת התור הבא"}
+                icon="calendar"
+                onPress={openBooking}
+              />
+            )}
           </View>
-          {booking ? (
-            <View style={{ gap: space.xs }}>
-              <UpcomingBookingRow booking={booking} />
-              <Button variant="plain" label="קביעת תור נוסף" icon="plus" onPress={openBooking} style={{ alignSelf: "center" }} />
-            </View>
-          ) : isBookingLoading ? null : (
-            <Button
-              label={card.isRewardReady ? "קביעת התור החינמי" : "קביעת התור הבא"}
-              icon="calendar"
-              onPress={openBooking}
-            />
-          )}
-        </View>
+        )}
       </>
     );
   } else if (isLoading) {

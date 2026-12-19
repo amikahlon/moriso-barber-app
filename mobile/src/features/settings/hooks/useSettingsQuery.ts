@@ -6,6 +6,7 @@ export const useSettingsQuery = () => {
   return useQuery({
     queryKey: settingsQueryKeys.settings,
     queryFn: settingsApi.get,
-    staleTime: 10 * 60 * 1000,
+    // Whether booking is open lives here: a minute, so a change reaches customers soon.
+    staleTime: 60 * 1000,
   });
 };

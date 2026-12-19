@@ -121,6 +121,25 @@ export function dayLabel(dateKey: string, now = new Date()) {
   return weekdayFormat.format(parseDateKey(dateKey)).replace(/^יום\s+/, "");
 }
 
+const dayMonthFormat = new Intl.DateTimeFormat("he-IL", { day: "numeric", month: "long" });
+
+/**
+ * The invitation's line for the nearest free time, worded by how far it is, so a
+ * weekday never reads as "this coming one" when it is weeks away:
+ * "היום" / "מחר" / "מחרתיים", then "ביום רביעי הקרוב" within the week, and from a
+ * week on the full date: "התור הפנוי הקרוב: יום רביעי, 24 בדצמבר, ב-16:00."
+ */
+export function nearestFreeTimeLine(dateKey: string, time: string, now = new Date()) {
+  const days = daysFromToday(dateKey, now);
+  const date = parseDateKey(dateKey);
+  const weekday = weekdayFormat.format(date).replace(/^יום\s+/, "");
+  if (days <= 0) return `יש מקום פנוי היום ב-${time}.`;
+  if (days === 1) return `יש מקום פנוי מחר ב-${time}.`;
+  if (days === 2) return `יש מקום פנוי מחרתיים ב-${time}.`;
+  if (days < 7) return `יש מקום פנוי ביום ${weekday} הקרוב ב-${time}.`;
+  return `התור הפנוי הקרוב: יום ${weekday}, ${dayMonthFormat.format(date)}, ב-${time}.`;
+}
+
 /** True when a time today has already started (the slots list can lag the clock). */
 export function isPastTime(dateKey: string, time: string, now = new Date()) {
   if (dateKey !== normalizeDateKey(now)) return false;

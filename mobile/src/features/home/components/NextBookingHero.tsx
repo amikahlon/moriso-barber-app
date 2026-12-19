@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { Link } from "expo-router";
 import { SymbolView } from "../../../ui/Symbol";
 import { elevation, radius, space, touchTarget, useTheme } from "../../../theme";
-import { Badge, BrandTitle, Button, Glass, ThemedText } from "../../../ui";
+import { Badge, BrandTitle, Button, Glass, PressableScale, ThemedText } from "../../../ui";
 
 /** The hero's clear glass slab over the shop photo. */
 export function HeroGlass({ children }: { children: ReactNode }) {
@@ -37,12 +37,24 @@ export function HeroHeader({ greeting, label }: { greeting: string; label: strin
  * idiom): a white slip with the time large and the countdown beside it, the
  * day under it, a dashed tear line, and the service on the stub.
  */
-function BookingTicket({ time, date, service, countdown }: { time: string; date: string; service: string; countdown: string }) {
+function BookingTicket({
+  time,
+  date,
+  service,
+  countdown,
+  onNavigate,
+  onCall,
+}: {
+  time: string;
+  date: string;
+  service: string;
+  countdown: string;
+  onNavigate?: () => void;
+  onCall?: () => void;
+}) {
   const { colors } = useTheme();
   return (
     <View
-      accessible
-      accessibilityLabel={`${date} בשעה ${time}${service ? `, ${service}` : ""}, ${countdown}`}
       style={{
         borderRadius: radius.md,
         borderCurve: "continuous",
@@ -51,7 +63,7 @@ function BookingTicket({ time, date, service, countdown }: { time: string; date:
         overflow: "hidden",
       }}
     >
-      <View style={{ padding: space.lg, gap: space.xs }}>
+      <View accessible accessibilityLabel={`${date} בשעה ${time}, ${countdown}`} style={{ padding: space.lg, gap: space.xs }}>
         <View style={{ flexDirection: "row-reverse", alignItems: "flex-start", justifyContent: "space-between", gap: space.md }}>
           <ThemedText variant="display" selectable>
             {time}
@@ -66,14 +78,15 @@ function BookingTicket({ time, date, service, countdown }: { time: string; date:
       {/* The tear line between the slip and its stub. */}
       <View style={{ marginHorizontal: space.lg, borderTopWidth: 1, borderStyle: "dashed", borderColor: colors.border }} />
 
-      {service ? (
-        <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm, paddingHorizontal: space.lg, paddingVertical: space.md }}>
-          <SymbolView name="scissors" tintColor={colors.accent} size={16} />
-          <ThemedText variant="subhead" numberOfLines={1} style={{ flex: 1, fontWeight: "600" }}>
-            {service}
-          </ThemedText>
-        </View>
-      ) : null}
+      {/* The stub: the service, and the shop's contacts as two quiet round icons. */}
+      <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm, paddingHorizontal: space.lg, paddingVertical: space.md }}>
+        {service ? <SymbolView name="scissors" tintColor={colors.accent} size={16} /> : null}
+        <ThemedText variant="subhead" numberOfLines={1} style={{ flex: 1, fontWeight: "600" }}>
+          {service}
+        </ThemedText>
+        {onNavigate ? <StubIcon symbol="location.fill" label="ניווט למספרה" onPress={onNavigate} /> : null}
+        {onCall ? <StubIcon symbol="phone.fill" label="חיוג למספרה" onPress={onCall} /> : null}
+      </View>
     </View>
   );
 }
@@ -89,10 +102,37 @@ interface NextBookingHeroProps {
   moreCount: number;
   /** Absent when the shop has no address or map link. */
   onNavigate?: () => void;
+  /** Absent when the shop has no phone number. */
+  onCall?: () => void;
   onCancel: () => void;
   cancelling: boolean;
   /** A small "קביעת תור נוסף" under the buttons. Absent while online booking is closed. */
   onBookAnother?: () => void;
+}
+
+const STUB_ICON = 36;
+
+/** A contact on the ticket's stub: a small round icon (44pt to the touch). */
+function StubIcon({ symbol, label, onPress }: { symbol: "location.fill" | "phone.fill"; label: string; onPress: () => void }) {
+  const { colors } = useTheme();
+  return (
+    <PressableScale
+      accessibilityRole="link"
+      accessibilityLabel={label}
+      onPress={onPress}
+      hitSlop={4}
+      style={{
+        width: STUB_ICON,
+        height: STUB_ICON,
+        borderRadius: radius.capsule,
+        backgroundColor: colors.surfaceMuted,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <SymbolView name={symbol} tintColor={colors.accent} size={15} />
+    </PressableScale>
+  );
 }
 
 /**
@@ -107,6 +147,7 @@ export function NextBookingHero({
   countdown,
   moreCount,
   onNavigate,
+  onCall,
   onCancel,
   cancelling,
   onBookAnother,
@@ -116,24 +157,31 @@ export function NextBookingHero({
     <HeroGlass>
       <HeroHeader greeting={greeting} label="התור הבא שלך" />
 
-      <BookingTicket time={time} date={date} service={service} countdown={countdown} />
+      <BookingTicket time={time} date={date} service={service} countdown={countdown} onNavigate={onNavigate} onCall={onCall} />
 
-      <View style={{ flexDirection: "row-reverse", gap: space.sm, marginTop: space.xs }}>
-        {onNavigate ? (
-          <Button label="ניווט למספרה" icon="location.fill" accessibilityRole="link" onPress={onNavigate} style={{ flex: 1 }} />
-        ) : null}
-
+      {/* One quiet line of type under the ticket, no boxes: the bookings on the
+          right (with how many more, if any), booking another on the left. */}
+      <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", marginVertical: -space.sm }}>
         {/* Tap opens the bookings; touch and hold opens the native menu (iOS). */}
         <Link href="/(app)/my-bookings" asChild>
           <Link.Trigger>
-            <Button
-              label="ניהול התור"
-              icon="slider.horizontal.3"
-              tone="primary"
-              loading={cancelling}
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel={moreCount > 0 ? `ניהול תורים, ועוד ${moreCount}` : "ניהול תורים"}
               accessibilityHint="לחיצה ארוכה פותחת אפשרויות"
-              style={{ flex: 1 }}
-            />
+              hitSlop={8}
+              style={{ minHeight: touchTarget, flexDirection: "row-reverse", alignItems: "center", gap: space.xs }}
+            >
+              <ThemedText variant="subhead" tone="accent" chrome style={{ fontWeight: "600" }}>
+                {cancelling ? "מבטל..." : "ניהול תורים"}
+              </ThemedText>
+              {moreCount > 0 && !cancelling ? (
+                <ThemedText variant="subhead" tone="muted" chrome>
+                  {`· עוד ${moreCount}`}
+                </ThemedText>
+              ) : null}
+              <SymbolView name="chevron.left" tintColor={colors.accent} size={12} weight="semibold" />
+            </Pressable>
           </Link.Trigger>
           <Link.Menu>
             <Link.MenuAction icon="xmark.circle" destructive onPress={onCancel}>
@@ -141,43 +189,21 @@ export function NextBookingHero({
             </Link.MenuAction>
           </Link.Menu>
         </Link>
+        {onBookAnother ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="קביעת תור נוסף"
+            hitSlop={8}
+            onPress={onBookAnother}
+            style={{ minHeight: touchTarget, flexDirection: "row-reverse", alignItems: "center", gap: space.xs }}
+          >
+            <SymbolView name="plus" tintColor={colors.accent} size={13} weight="semibold" />
+            <ThemedText variant="subhead" tone="accent" chrome style={{ fontWeight: "600" }}>
+              תור נוסף
+            </ThemedText>
+          </Pressable>
+        ) : null}
       </View>
-
-      {/* Quiet links under the buttons: more bookings (right) and booking another (left). */}
-      {moreCount > 0 || onBookAnother ? (
-        <View
-          style={{
-            flexDirection: "row-reverse",
-            alignItems: "center",
-            justifyContent: moreCount > 0 && onBookAnother ? "space-between" : "center",
-            marginBottom: -space.md,
-          }}
-        >
-          {moreCount > 0 ? (
-            <Link href="/(app)/my-bookings" asChild>
-              <Pressable accessibilityRole="link" hitSlop={8} style={{ minHeight: touchTarget, justifyContent: "center" }}>
-                <ThemedText variant="subhead" tone="accent" chrome align="center">
-                  {moreCount === 1 ? "ועוד תור אחד" : `ועוד ${moreCount} תורים`}
-                </ThemedText>
-              </Pressable>
-            </Link>
-          ) : null}
-          {onBookAnother ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="קביעת תור נוסף"
-              hitSlop={8}
-              onPress={onBookAnother}
-              style={{ minHeight: touchTarget, flexDirection: "row-reverse", alignItems: "center", gap: space.xs }}
-            >
-              <SymbolView name="plus" tintColor={colors.accent} size={13} weight="semibold" />
-              <ThemedText variant="subhead" tone="accent" chrome>
-                קביעת תור נוסף
-              </ThemedText>
-            </Pressable>
-          ) : null}
-        </View>
-      ) : null}
     </HeroGlass>
   );
 }

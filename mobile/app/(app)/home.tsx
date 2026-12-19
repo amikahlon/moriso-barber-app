@@ -5,23 +5,23 @@
  * booking leads them to sign-in.
  */
 import { useMemo, useState } from "react";
-import { Linking, RefreshControl, View, useWindowDimensions } from "react-native";
+import { Linking, Platform, RefreshControl, View, useWindowDimensions } from "react-native";
 import Animated, { useAnimatedScrollHandler, useSharedValue } from "react-native-reanimated";
 import { StatusBar } from "expo-status-bar";
 import { router } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useScreenInsets } from "../../src/hooks/useScreenInsets";
 
 import { haptics, screenPadding, sectionGap, space, useTheme } from "../../src/theme";
 import { Button, LoadFailed, Notice, SectionHeader, Surface, ThemedText } from "../../src/ui";
-import { BrandBar, ShopBackdrop } from "../../src/features/brand";
+import { BRAND_BAR_BOTTOM, BrandBar, ShopBackdrop } from "../../src/features/brand";
 import { useActiveServices, useConfirmCancelBooking } from "../../src/features/booking/hooks";
 import { BarberUpdates } from "../../src/features/home/components/BarberUpdates";
 import { GuestHero, HeroPlaceholder, InviteHero, NextBookingHero } from "../../src/features/home/components/NextBookingHero";
 import { ServicesGrid, ShopSection } from "../../src/features/home/components/HomeSections";
 import { useHome, useMyBooking } from "../../src/features/home/hooks";
 import { useQuickBookTimes } from "../../src/features/home/hooks/useQuickBookTimes";
-import { countdownLabel, greetingLine, toHomeMessage } from "../../src/features/home/model";
+import { countdownLabel, greetingLine, nearestFreeTimeLine, toHomeMessage } from "../../src/features/home/model";
 import { useCurrentUserQuery } from "../../src/features/auth/hooks";
 import { formatBookingDate, sortBookingsByStart } from "../../src/features/home/utils/bookings";
 import { useSettingsQuery } from "../../src/features/settings/hooks";
@@ -33,18 +33,27 @@ import { hasBusinessLocation, openBusinessLocation } from "../../src/utils/maps"
 const CARD_OVERLAP = 210;
 /** Clears the floating tab bar at the bottom of the page (signed in only; guests have none). */
 const TAB_BAR_CLEARANCE = 96;
+const isIOS = Platform.OS === "ios";
 
 export default function HomeScreen() {
-  const insets = useSafeAreaInsets();
+  const insets = useScreenInsets();
   const { height } = useWindowDimensions();
   const { scheme, colors } = useTheme();
   const queryClient = useQueryClient();
   const topPadding = insets.top + space.sm;
+  // Safe areas are native on iOS ("automatic"): at rest the offset is -insets.top.
+  // Pull to refresh keeps the native gesture (RefreshControl), but on iOS its own
+  // spinner would land in the middle of the shop photo, behind nothing: it is hidden,
+  // and BrandBar shows the spinner coming out from under the fixed logo instead,
+  // driven by the same scroll offset. Android draws its native disc there
+  // (progressViewOffset).
+  const nativeTop = isIOS ? insets.top : 0;
 
   const photoHeight = Math.round(height * 0.62);
   const scrollY = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler((event) => {
-    scrollY.set(event.contentOffset.y);
+    // Measured from the resting position, so 0 at rest and negative while pulling.
+    scrollY.set(event.contentOffset.y + nativeTop);
   });
 
   // Data
@@ -108,6 +117,7 @@ export default function HomeScreen() {
         countdown={countdownLabel(normalizeDateKey(parseDateKey(nextBooking.bookingDate)))}
         moreCount={bookings.length - 1}
         onNavigate={navigate}
+        onCall={phone ? () => void Linking.openURL(`tel:${phone}`) : undefined}
         onCancel={() => confirmCancel(nextBooking)}
         cancelling={cancellingId === nextBooking.id}
         onBookAnother={bookingClosed ? undefined : () => openBookingScreen()}
@@ -121,7 +131,7 @@ export default function HomeScreen() {
     hero = (
       <InviteHero
         greeting={greeting}
-        note={nearest ? `יש מקום פנוי ${nearest.day === "היום" || nearest.day === "מחר" ? nearest.day : `ביום ${nearest.day}`} ב-${nearest.time}.` : "בוחרים שעה ונשמור לך מקום."}
+        note={nearest ? nearestFreeTimeLine(nearest.date, nearest.time) : "בוחרים שעה ונשמור לך מקום."}
         onBook={() => openBookingScreen()}
       />
     );
@@ -138,14 +148,19 @@ export default function HomeScreen() {
       <Animated.ScrollView
         onScroll={onScroll}
         scrollEventThrottle={16}
-        contentInsetAdjustmentBehavior="never"
+        contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.accent} progressViewOffset={insets.top} />
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={refresh}
+            tintColor={isIOS ? "transparent" : colors.accent}
+            progressViewOffset={insets.top + BRAND_BAR_BOTTOM}
+          />
         }
         contentContainerStyle={{
-          paddingTop: topPadding,
-          paddingBottom: insets.bottom + (isAuthenticated ? TAB_BAR_CLEARANCE : space.huge),
+          paddingTop: topPadding - nativeTop,
+          paddingBottom: isIOS ? space.huge : insets.bottom + (isAuthenticated ? TAB_BAR_CLEARANCE : space.huge),
           paddingHorizontal: screenPadding,
           gap: sectionGap,
         }}
@@ -189,7 +204,7 @@ export default function HomeScreen() {
         />
       </Animated.ScrollView>
 
-      <BrandBar />
+      <BrandBar pull={isIOS ? scrollY : undefined} refreshing={refreshing} />
     </View>
   );
 }

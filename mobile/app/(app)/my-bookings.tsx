@@ -1,65 +1,116 @@
 /**
- * The customer's upcoming bookings on the Moriso design system: one group per
- * booking (when, what, how soon), with cancelling as its own destructive row,
- * iOS Settings style. Cancelling confirms with the system dialog.
+ * The customer's upcoming bookings as a quiet agenda (the Calendar pattern): each
+ * booking is one white sheet with the date as a light typographic stack on the
+ * right (weekday, a thin day number, month), a hairline, then "time · service" and
+ * how soon. The nearest booking's day number and countdown are coffee. Cancelling is its own quiet destructive row and
+ * confirms with the system dialog. A small "קביעת תור נוסף" closes the list.
  */
 import { useState } from "react";
-import { View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { router } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { SymbolView } from "../../src/ui/Symbol";
 
-import { space, useTheme } from "../../src/theme";
-import { Badge, Button, Group, GroupRow, GroupSeparator, LoadFailed, Notice, Page, Surface, ThemedText } from "../../src/ui";
+import { space, touchTarget, useTheme } from "../../src/theme";
+import { Button, LoadFailed, Notice, Page, Surface, ThemedText } from "../../src/ui";
 import { useConfirmCancelBooking } from "../../src/features/booking/hooks";
 import { useMyBooking } from "../../src/features/home/hooks";
+import { useSettingsQuery } from "../../src/features/settings/hooks";
 import { countdownLabel } from "../../src/features/home/model";
 import { formatBookingDate, sortBookingsByStart } from "../../src/features/home/utils/bookings";
 import type { Booking } from "../../src/types";
 import { normalizeDateKey, parseDateKey } from "../../src/utils/calendar";
 
-/** Roughly one booking group, so the page keeps its shape while loading. */
-const PLACEHOLDER_HEIGHT = 128;
+/** Roughly one booking sheet, so the page keeps its shape while loading. */
+const PLACEHOLDER_HEIGHT = 150;
+const DATE_COLUMN = 48;
 
-function BookingGroup({
+// Hoisted: building an Intl formatter is costly on Hermes.
+const weekdayShort = new Intl.DateTimeFormat("he-IL", { weekday: "short" });
+const monthShort = new Intl.DateTimeFormat("he-IL", { month: "short" });
+
+/**
+ * The date as a quiet typographic stack (no box): short weekday, the day number
+ * in a thin face, short month. The nearest booking's number is coffee.
+ */
+function DateBlock({ date, next }: { date: Date; next: boolean }) {
+  return (
+    <View style={{ width: DATE_COLUMN, alignItems: "center" }}>
+      <ThemedText variant="caption" tone="muted" chrome>
+        {weekdayShort.format(date)}
+      </ThemedText>
+      <ThemedText
+        variant="title"
+        tone={next ? "accent" : "primary"}
+        chrome
+        style={{ fontSize: 28, lineHeight: 32, fontWeight: "300", fontVariant: ["tabular-nums"], includeFontPadding: false }}
+      >
+        {date.getDate()}
+      </ThemedText>
+      <ThemedText variant="caption" tone="muted" chrome>
+        {monthShort.format(date)}
+      </ThemedText>
+    </View>
+  );
+}
+
+function BookingCard({
   booking,
+  next,
   onCancel,
   cancelling,
   failed,
 }: {
   booking: Booking;
+  next: boolean;
   onCancel: () => void;
   cancelling: boolean;
   failed: boolean;
 }) {
   const { colors } = useTheme();
   const time = booking.startTime.slice(0, 5);
+  const day = parseDateKey(booking.bookingDate);
   const date = formatBookingDate(booking.bookingDate);
-  const countdown = countdownLabel(normalizeDateKey(parseDateKey(booking.bookingDate)));
+  const countdown = countdownLabel(normalizeDateKey(day));
   const service = booking.service?.name;
 
   return (
     <View style={{ gap: space.sm }}>
-      <Group>
-        <GroupRow
-          leading={<SymbolView name="calendar" tintColor={colors.accent} size={20} />}
-          title={date}
-          subtitle={service ? `בשעה ${time} · ${service}` : `בשעה ${time}`}
-          trailing={<Badge label={countdown} variant="surface" />}
-          accessibilityLabel={`${date} בשעה ${time}${service ? `, ${service}` : ""}, ${countdown}`}
-        />
-        <GroupSeparator />
-        <GroupRow
-          leading={<SymbolView name="xmark.circle" tintColor={colors.destructive} size={20} />}
-          title={
-            <ThemedText variant="body" tone="destructive">
-              {cancelling ? "מבטל..." : "ביטול התור"}
+      <Surface padded={false} style={{ overflow: "hidden" }}>
+        <View
+          accessible
+          accessibilityLabel={`${next ? "התור הקרוב: " : ""}${date} בשעה ${time}${service ? `, ${service}` : ""}, ${countdown}`}
+          style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.md, paddingVertical: space.md, paddingHorizontal: space.lg }}
+        >
+          <DateBlock date={day} next={next} />
+          <View style={{ width: StyleSheet.hairlineWidth, alignSelf: "stretch", backgroundColor: colors.border }} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <ThemedText variant="headline" chrome style={{ fontWeight: "500", fontVariant: ["tabular-nums"] }}>
+              {service ? `${time} · ${service}` : time}
             </ThemedText>
-          }
-          onPress={cancelling ? undefined : onCancel}
+            <ThemedText variant="footnote" tone={next ? "accent" : "muted"} chrome style={next ? { fontWeight: "600" } : undefined}>
+              {next ? `התור הקרוב · ${countdown}` : countdown}
+            </ThemedText>
+          </View>
+        </View>
+        <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginHorizontal: space.lg }} />
+        <Pressable
+          accessibilityRole="button"
           accessibilityLabel={`ביטול התור של ${date} בשעה ${time}`}
-        />
-      </Group>
+          disabled={cancelling}
+          onPress={onCancel}
+          style={({ pressed }) => ({
+            minHeight: touchTarget,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: pressed ? colors.surfaceMuted : "transparent",
+          })}
+        >
+          <ThemedText variant="footnote" tone="destructive" chrome>
+            {cancelling ? "מבטל..." : "ביטול התור"}
+          </ThemedText>
+        </Pressable>
+      </Surface>
       {failed ? <Notice title="התור לא בוטל" message="משהו השתבש. נסה שוב, או התקשר למספרה." /> : null}
     </View>
   );
@@ -87,6 +138,8 @@ export default function MyBookingsScreen() {
   const { bookings, isLoading, isLoadingError, refetch } = useMyBooking();
   const { confirmCancel, cancellingId, failedId } = useConfirmCancelBooking();
   const queryClient = useQueryClient();
+  const { data: settings } = useSettingsQuery();
+  const bookingClosed = settings?.isBookingEnabled === false;
   const [refreshing, setRefreshing] = useState(false);
   const sorted = sortBookingsByStart(bookings);
 
@@ -113,16 +166,26 @@ export default function MyBookingsScreen() {
     content = <EmptyBookings />;
   } else {
     content = (
-      <View style={{ gap: space.xxl }}>
-        {sorted.map((booking) => (
-          <BookingGroup
+      <View style={{ gap: space.lg }}>
+        {sorted.map((booking, index) => (
+          <BookingCard
             key={booking.id}
             booking={booking}
+            next={index === 0}
             onCancel={() => confirmCancel(booking)}
             cancelling={cancellingId === booking.id}
             failed={failedId === booking.id}
           />
         ))}
+        {bookingClosed ? null : (
+          <Button
+            variant="plain"
+            label="קביעת תור נוסף"
+            icon="plus"
+            onPress={() => router.navigate("/(app)/booking")}
+            style={{ alignSelf: "center" }}
+          />
+        )}
       </View>
     );
   }

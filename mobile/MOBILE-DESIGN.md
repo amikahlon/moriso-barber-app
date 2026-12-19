@@ -297,11 +297,27 @@ Migrated:
   stays `YYYY-MM-DD`. Schemas, hooks and API calls unchanged. `ShopBackdrop` and
   `BrandBar` moved to `src/features/brand` (shared by home and auth).
 
-- My bookings (`app/(app)/my-bookings.tsx`): `Page` with pull to refresh; one Group per
-  booking (date and "בשעה HH:mm · service" with a countdown badge, then a destructive
-  "ביטול התור" row; Alert confirm, inline `Notice` if it fails); an empty Surface with the
-  one primary "קביעת תור"; a placeholder Surface while loading.
-- Profile (`app/(app)/profile.tsx`): a header Surface (56px initial avatar, name, email),
+- My bookings (`app/(app)/my-bookings.tsx`): `Page` with pull to refresh. An agenda in the
+  Calendar pattern, kept light: one white sheet per booking.
+  - The date as a typographic stack on the right, 48 wide, no box: short weekday (muted
+    caption), the day number at 28 w300, short month (muted caption).
+  - A vertical hairline, then "HH:mm · service" (headline w500) and the countdown (muted
+    footnote).
+  - The nearest booking: its day number and "התור הקרוב · ..." in coffee.
+  - Rejected as too heavy: a solid coffee date box with a 34pt number and a bold 22pt time.
+  - A hairline, then a quiet centered destructive footnote "ביטול התור" (Alert confirm; an inline
+    `Notice` if it fails).
+  - Under the list, a plain "קביעת תור נוסף" (hidden while online booking is closed).
+  Empty: a Surface with the one primary "קביעת תור". Loading: a placeholder Surface.
+- Profile (`app/(app)/profile/index.tsx`, refreshed 2026-12-20, kept light): no header box.
+  A centered identity on the cream background: an 80pt solid coffee disc with the initial in
+  light 36pt onAccent type, inside a thin 1pt coffee halo ring (4pt gap), then the name (title)
+  and the email (muted subhead). Rejected: a white disc with a thin coffee initial (too pale).
+  "פרטים אישיים" read like a contact card: a naked coffee glyph (phone, envelope, gift), a muted
+  caption label over the body value ("לא הוזן" muted). "חשבון" holds only "ניהול החשבון"
+  (coffee glyph, chevron); sign-out stands alone in its own Group, centered: the logout glyph
+  plus "התנתקות" in coffee w600, iOS Settings style. Older version below,
+  for history: a header Surface (56px initial avatar, name, email),
   "פרטים אישיים" rows, a Group with sign-out, a small underlined muted caption link
   "מדיניות פרטיות" under it (not a row: needed, not prominent), and a
   quiet "מחיקת החשבון" text link (caption, muted at 70%, centered) 80pt below everything else.

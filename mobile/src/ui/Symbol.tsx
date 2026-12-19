@@ -26,6 +26,7 @@ const MATERIAL: Partial<Record<SFSymbol, AndroidSymbol>> = {
   comb: "content_cut",
   "exclamationmark.circle.fill": "error",
   "exclamationmark.triangle.fill": "warning",
+  envelope: "mail",
   eye: "visibility",
   "eye.slash": "visibility_off",
   "figure.child": "child_care",

@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { Link } from "expo-router";
 import { SymbolView } from "../../../ui/Symbol";
 import { elevation, radius, space, touchTarget, useTheme } from "../../../theme";
-import { Badge, Button, Glass, ThemedText } from "../../../ui";
+import { Badge, BrandTitle, Button, Glass, ThemedText } from "../../../ui";
 
 /** The hero's clear glass slab over the shop photo. */
 export function HeroGlass({ children }: { children: ReactNode }) {
@@ -17,22 +17,63 @@ export function HeroGlass({ children }: { children: ReactNode }) {
 }
 
 /**
- * The card's first line: the time-of-day greeting with the customer's first
- * name, and an optional badge on the left. The label under it says what the
- * card holds.
+ * The card's head: the time-of-day greeting in the brand's two weights
+ * ("ערב טוב," thin, the first name bold coffee), like the page titles, then a
+ * small coffee label saying what the card holds.
  */
-export function HeroHeader({ greeting, label, badge }: { greeting: string; label: string; badge?: string }) {
+export function HeroHeader({ greeting, label }: { greeting: string; label: string }) {
   return (
-    <View style={{ gap: 2 }}>
-      <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", gap: space.md }}>
-        <ThemedText variant="title" accessibilityRole="header" numberOfLines={1} style={{ flexShrink: 1 }}>
-          {greeting}
-        </ThemedText>
-        {badge ? <Badge label={badge} variant="surface" /> : null}
-      </View>
-      <ThemedText variant="footnote" tone="muted" chrome>
+    <View style={{ gap: space.xs }}>
+      <BrandTitle title={greeting} variant="title" />
+      <ThemedText variant="caption" tone="accent" chrome style={{ fontWeight: "700", letterSpacing: 0.4 }}>
         {label}
       </ThemedText>
+    </View>
+  );
+}
+
+/**
+ * The next booking as a ticket on the glass (the Wallet / boarding-pass
+ * idiom): a white slip with the time large and the countdown beside it, the
+ * day under it, a dashed tear line, and the service on the stub.
+ */
+function BookingTicket({ time, date, service, countdown }: { time: string; date: string; service: string; countdown: string }) {
+  const { colors } = useTheme();
+  return (
+    <View
+      accessible
+      accessibilityLabel={`${date} בשעה ${time}${service ? `, ${service}` : ""}, ${countdown}`}
+      style={{
+        borderRadius: radius.md,
+        borderCurve: "continuous",
+        backgroundColor: colors.surface,
+        boxShadow: elevation.soft,
+        overflow: "hidden",
+      }}
+    >
+      <View style={{ padding: space.lg, gap: space.xs }}>
+        <View style={{ flexDirection: "row-reverse", alignItems: "flex-start", justifyContent: "space-between", gap: space.md }}>
+          <ThemedText variant="display" selectable>
+            {time}
+          </ThemedText>
+          <View style={{ paddingTop: space.sm }}>
+            <Badge label={countdown} variant="accent" />
+          </View>
+        </View>
+        <ThemedText variant="headline">{date}</ThemedText>
+      </View>
+
+      {/* The tear line between the slip and its stub. */}
+      <View style={{ marginHorizontal: space.lg, borderTopWidth: 1, borderStyle: "dashed", borderColor: colors.border }} />
+
+      {service ? (
+        <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm, paddingHorizontal: space.lg, paddingVertical: space.md }}>
+          <SymbolView name="scissors" tintColor={colors.accent} size={16} />
+          <ThemedText variant="subhead" numberOfLines={1} style={{ flex: 1, fontWeight: "600" }}>
+            {service}
+          </ThemedText>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -56,7 +97,7 @@ interface NextBookingHeroProps {
 
 /**
  * The screen's one signature element: the next booking on clear liquid glass
- * over the shop photo, with the time set in the display style.
+ * over the shop photo, as a ticket with the time set in the display style.
  */
 export function NextBookingHero({
   greeting,
@@ -73,18 +114,9 @@ export function NextBookingHero({
   const { colors } = useTheme();
   return (
     <HeroGlass>
-      <HeroHeader greeting={greeting} label="התור הבא שלך" badge={countdown} />
+      <HeroHeader greeting={greeting} label="התור הבא שלך" />
 
-      <ThemedText variant="display" selectable accessibilityLabel={`בשעה ${time}`}>
-        {time}
-      </ThemedText>
-
-      <View style={{ gap: 2 }}>
-        <ThemedText variant="headline">{date}</ThemedText>
-        <ThemedText variant="subhead" tone="muted">
-          {service}
-        </ThemedText>
-      </View>
+      <BookingTicket time={time} date={date} service={service} countdown={countdown} />
 
       <View style={{ flexDirection: "row-reverse", gap: space.sm, marginTop: space.xs }}>
         {onNavigate ? (
@@ -190,9 +222,7 @@ export function InviteHero({ greeting, note, onBook }: { greeting: string; note:
     <HeroGlass>
       <HeroHeader greeting={greeting} label="אין לך תור קרוב" />
       <View style={{ gap: space.sm, paddingVertical: space.sm }}>
-        <ThemedText variant="largeTitle" accessibilityRole="header">
-          הכיסא מחכה לך
-        </ThemedText>
+        <BrandTitle title="הכיסא מחכה לך" />
         <ThemedText variant="body" tone="muted">
           {note}
         </ThemedText>

@@ -237,6 +237,12 @@ Migrated:
   "קביעת תור" button to the booking tab. Rejected, in order: the nearest time in coffee
   display type with two buttons (not inviting enough); the barber's illustrated portrait
   with three time tiles (too much); the headline "מתי נתראה?".
+  Hero makeover (user request, Dec 2026): `HeroHeader` = the greeting in `BrandTitle` (title size:
+  "ערב טוב," thin, the first name bold coffee), a small coffee label (caption w700) under it.
+  The next booking sits on the glass as a white ticket (`BookingTicket`): display time with
+  the coffee countdown badge beside it, the day under it, a dashed tear line, the service with
+  scissors on the stub. Buttons, links and the long-press menu unchanged. InviteHero's line
+  "הכיסא מחכה לך" uses `BrandTitle`.
   Guests: `GuestHero` (user request, Dec 2026): "ברוכים הבאים" in large title between two coffee hairlines (the logo's "— BARBER SHOP —"), "ברוכים" thin (200) and "הבאים" bold coffee,
   and two full-width buttons: coffee primary "הרשמה" and a white "התחברות". Rejected: the blank
   --:-- booking layout with a greeting (a guest has no booking), an explanation with three perks,

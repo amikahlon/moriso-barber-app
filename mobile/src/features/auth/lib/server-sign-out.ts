@@ -10,7 +10,10 @@ import { supabase } from "../../../lib/supabase";
 let pendingSignOut: Promise<unknown> | null = null;
 
 export const startServerSignOut = () => {
-  const request = supabase.auth.signOut();
+  // "local": ends only this device's session (its refresh token is revoked on
+  // the server too). The default, "global", would sign the person out of every
+  // other phone and tablet they use.
+  const request = supabase.auth.signOut({ scope: "local" });
   pendingSignOut = request;
   request
     .catch(() => undefined)

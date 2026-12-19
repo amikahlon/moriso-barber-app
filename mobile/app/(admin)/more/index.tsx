@@ -33,7 +33,17 @@ export default function AdminMoreScreen() {
   const settings = useSettingsQuery();
   const update = useUpdateSettings();
 
-  const bookingOpen = settings.data?.isBookingEnabled ?? true;
+  // Until the settings arrive the real state is unknown: show that, and keep
+  // the switch locked, rather than a guessed "open".
+  const known = settings.data !== undefined;
+  const bookingOpen = settings.data?.isBookingEnabled ?? false;
+  const bookingSubtitle = !known
+    ? settings.isError
+      ? "לא נטען. בדוק את החיבור ונסה שוב"
+      : "טוען…"
+    : bookingOpen
+      ? "פתוח: לקוחות קובעים תור בעצמם"
+      : "סגור: רק אתה קובע תורים";
 
   const setBookingOpen = (open: boolean) => {
     const save = () =>
@@ -84,10 +94,23 @@ export default function AdminMoreScreen() {
       <PageSection label="קביעת תורים">
         <Group>
           <GroupRow
-            leading={<SymbolView name={bookingOpen ? "calendar.badge.checkmark" : "calendar.badge.minus"} size={18} tintColor={bookingOpen ? colors.accent : colors.destructive} />}
+            leading={
+              known ? (
+                <SymbolView name={bookingOpen ? "calendar.badge.checkmark" : "calendar.badge.minus"} size={18} tintColor={bookingOpen ? colors.accent : colors.destructive} />
+              ) : (
+                <SymbolView name="calendar" size={18} tintColor={colors.textMuted} />
+              )
+            }
             title="קביעה באפליקציה"
-            subtitle={bookingOpen ? "פתוח: לקוחות קובעים תור בעצמם" : "סגור: רק אתה קובע תורים"}
-            trailing={<Toggle value={bookingOpen} onChange={setBookingOpen} accessibilityLabel="קביעת תורים באפליקציה" />}
+            subtitle={bookingSubtitle}
+            trailing={
+              <Toggle
+                value={bookingOpen}
+                onChange={setBookingOpen}
+                disabled={!known || update.isPending}
+                accessibilityLabel="קביעת תורים באפליקציה"
+              />
+            }
           />
         </Group>
         {update.isError ? (

@@ -10,16 +10,20 @@ export function Toggle({
   value,
   onChange,
   accessibilityLabel,
+  disabled = false,
 }: {
   value: boolean;
   onChange: (value: boolean) => void;
   accessibilityLabel: string;
+  /** Not pressable (e.g. the real value is unknown, or a save is on its way). */
+  disabled?: boolean;
 }) {
   const { colors } = useTheme();
   return (
     <Switch
       accessibilityLabel={accessibilityLabel}
       value={value}
+      disabled={disabled}
       onValueChange={(next) => {
         haptics.select();
         onChange(next);

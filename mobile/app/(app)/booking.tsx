@@ -19,11 +19,15 @@ import {
   DayCalendar,
   ServicePicker,
   ServiceSummary,
+  StepHeader,
   TimeGrid,
 } from "../../src/features/booking/components";
 import { useBookingFlow } from "../../src/features/booking/hooks";
 
 type SectionKey = "day" | "time" | "submit";
+
+/** Long enough for the tab switch to be on screen before the form empties. */
+const LEAVE_CLEAR_DELAY_MS = 400;
 
 export default function BookingScreen() {
   const { colors } = useTheme();
@@ -39,22 +43,35 @@ export default function BookingScreen() {
     if (serviceId) selectService(serviceId);
   }, [serviceId, selectService]);
 
-  // Leaving the tab after booking returns it to an empty form.
+  // Leaving the tab after booking returns it to an empty form, from the top.
+  // This is the only place that clears it after a booking: the buttons on the
+  // confirmation just navigate. Native tabs report the blur before the switch
+  // is on screen, so clearing at once would flash the empty form on the way
+  // out; it waits until the other tab is showing, and a quick return cancels it.
   const confirmedRef = useRef(confirmed);
   useEffect(() => {
     confirmedRef.current = confirmed;
   }, [confirmed]);
+  const clearTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelClear = () => {
+    if (clearTimer.current) clearTimeout(clearTimer.current);
+    clearTimer.current = null;
+  };
+  useEffect(() => cancelClear, []);
   useFocusEffect(
-    useCallback(
-      () => () => {
-        if (confirmedRef.current) {
+    useCallback(() => {
+      cancelClear();
+      return () => {
+        if (!confirmedRef.current) return;
+        clearTimer.current = setTimeout(() => {
+          clearTimer.current = null;
           reset();
           setNoteOpen(false);
           sectionY.current = {};
-        }
-      },
-      [reset],
-    ),
+          scrollRef.current?.scrollTo({ y: 0, animated: false });
+        }, LEAVE_CLEAR_DELAY_MS);
+      };
+    }, [reset]),
   );
 
   const scrollTo = (key: SectionKey) => {
@@ -102,22 +119,13 @@ export default function BookingScreen() {
           {flow.confirmed ? (
             <BookingConfirmed
               booking={flow.confirmed}
-              onDone={() => {
-                reset();
-                setNoteOpen(false);
-                sectionY.current = {};
-                router.navigate("/(app)/home");
-              }}
-              onViewBookings={() => {
-                reset();
-                setNoteOpen(false);
-                sectionY.current = {};
-                router.navigate("/(app)/my-bookings");
-              }}
+              onDone={() => router.navigate("/(app)/home")}
+              onViewBookings={() => router.navigate("/(app)/my-bookings")}
             />
           ) : (
             <>
-              <PageSection label="בחירת שירות">
+              <PageSection>
+                <StepHeader number={1} label="בחירת שירות" done={!!flow.service} />
                 {flow.service ? (
                   <ServiceSummary
                     service={flow.service}
@@ -143,7 +151,8 @@ export default function BookingScreen() {
 
               {flow.service ? (
                 <Animated.View entering={FadeIn.duration(250)} onLayout={(e) => onSectionLayout("day", e.nativeEvent.layout.y)}>
-                  <PageSection label="באיזה יום?">
+                  <PageSection>
+                    <StepHeader number={2} label="באיזה יום?" done={!!flow.date} />
                     <Surface>
                       <DayCalendar
                         days={flow.days.items}
@@ -163,7 +172,8 @@ export default function BookingScreen() {
 
               {flow.service && flow.date ? (
                 <Animated.View entering={FadeIn.duration(250)} onLayout={(e) => onSectionLayout("time", e.nativeEvent.layout.y)}>
-                  <PageSection label="באיזו שעה?">
+                  <PageSection>
+                    <StepHeader number={3} label="באיזו שעה?" done={!!flow.time} />
                     <Surface style={{ gap: space.lg }}>
                       <ThemedText variant="headline">{flow.dateLabel}</ThemedText>
                       {lost ? (

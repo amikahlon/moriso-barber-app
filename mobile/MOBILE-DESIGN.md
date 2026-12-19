@@ -146,6 +146,8 @@ src/ui/               the kit, built only from src/theme
                       GuestHero: words up to the last w200 primary, the last word w800
                       coffee ("התורים שלי", a one-word title is all coffee), tracking
                       -0.6, chrome-bounded (1.3x). Rejected: plain w700 black (generic).
+                      Shared as `BrandTitle`; `SectionHeader` uses it at title size (lead
+                      w300), e.g. "השירותים שלנו" on home.
   Sheet               a self-contained edit task: iOS page sheet (swipe to dismiss),
                       Android full-screen modal; title right, close (xmark) left
   IconButton          small round action inside a row (call, cancel, remove), 44pt hit area

@@ -10,6 +10,7 @@ import {
 import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { screenPadding, sectionGap, space, useTheme } from "../theme";
+import { BrandTitle } from "./BrandTitle";
 import { ThemedText } from "./ThemedText";
 
 /** Clears the floating tab bar (customer app) at the bottom of a page. */
@@ -61,7 +62,7 @@ export function Page({ title, children, ref, onRefresh, refreshing = false, bott
           <View style={{ gap: space.sm }}>
             {header}
             <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.md }}>
-              <PageTitle title={title} />
+              <BrandTitle title={title} style={{ flex: 1 }} />
               {accessory}
             </View>
           </View>
@@ -69,32 +70,6 @@ export function Page({ title, children, ref, onRefresh, refreshing = false, bott
         </ScrollView>
       </KeyboardAvoidingView>
     </View>
-  );
-}
-
-/**
- * The page title in the brand's two weights (the guest home's "ברוכים הבאים",
- * after the logo): the words up to the last thin, the last word bold coffee,
- * so "התורים שלי" reads as a lockup rather than a plain black heading. A
- * one-word title is that bold coffee word alone. One heading for screen
- * readers; wraps as one line of text.
- */
-function PageTitle({ title }: { title: string }) {
-  const trimmed = title.trim();
-  const split = trimmed.lastIndexOf(" ");
-  const lead = split > 0 ? trimmed.slice(0, split + 1) : "";
-  const last = split > 0 ? trimmed.slice(split + 1) : trimmed;
-  return (
-    <ThemedText variant="largeTitle" chrome accessibilityRole="header" style={{ flex: 1, letterSpacing: -0.6 }}>
-      {lead ? (
-        <ThemedText variant="largeTitle" chrome style={{ fontWeight: "200" }}>
-          {lead}
-        </ThemedText>
-      ) : null}
-      <ThemedText variant="largeTitle" chrome tone="accent" style={{ fontWeight: "800" }}>
-        {last}
-      </ThemedText>
-    </ThemedText>
   );
 }
 

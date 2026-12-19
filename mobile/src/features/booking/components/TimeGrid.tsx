@@ -1,10 +1,14 @@
 import { View } from "react-native";
-import Animated, { FadeIn } from "react-native-reanimated";
+import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { space } from "../../../theme";
 import { InlineMessage, SelectTile, TilePlaceholders } from "../../../ui";
 
 /** Tiles per row: wide enough for "17:30" on the smallest phone. */
 const PER_ROW = 4;
+
+/** The cascade: the first rows' tiles, one after another. */
+const STAGGER_ROWS = 3;
+const STAGGER_MS = 25;
 
 /** One column: equal shares from a zero basis, whatever the tile holds. */
 const CELL = { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0 } as const;
@@ -47,11 +51,17 @@ export function TimeGrid({ times, selected, onSelect, needsService, isLoading, i
   return (
     <Animated.View entering={FadeIn.duration(200)}>
       <View accessibilityRole="radiogroup" style={{ gap: space.sm }}>
-        {toRows(times).map((row) => (
+        {toRows(times).map((row, rowIndex) => (
           <View key={row[0]} style={{ flexDirection: "row-reverse", gap: space.sm }}>
             {/* Every tile sits in a bare cell, so tiles and empty cells share one width. */}
-            {row.map((time) => (
-              <View key={time} style={CELL}>
+            {row.map((time, column) => (
+              <Animated.View
+                key={time}
+                // A short cascade as a day's times arrive (the grid is re-keyed
+                // per day); only the first rows, later ones simply appear.
+                entering={rowIndex < STAGGER_ROWS ? FadeInDown.delay((rowIndex * PER_ROW + column) * STAGGER_MS).duration(220) : undefined}
+                style={CELL}
+              >
                 <SelectTile
                   value={time}
                   selected={time === selected}
@@ -59,7 +69,7 @@ export function TimeGrid({ times, selected, onSelect, needsService, isLoading, i
                   accessibilityLabel={`בשעה ${time}`}
                   style={{ minWidth: 0, minHeight: 52 }}
                 />
-              </View>
+              </Animated.View>
             ))}
             {/* Empty cells keep a short last row on the same columns. */}
             {Array.from({ length: PER_ROW - row.length }, (_, i) => (

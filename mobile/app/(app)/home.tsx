@@ -160,14 +160,15 @@ export default function HomeScreen() {
           <BarberUpdates messages={messages} />
         </View>
 
+        {/* The services sit a step closer to the notes above than sections usually do. */}
         {servicesQuery.isError ? (
-          <View style={{ gap: space.md }}>
+          <View style={{ gap: space.md, marginTop: -space.sm }}>
             <SectionHeader title="השירותים שלנו" />
             <Notice title="לא הצלחנו לטעון את השירותים" message="בדוק את החיבור ונסה שוב." />
             <Button variant="plain" label="נסה שוב" onPress={() => void servicesQuery.refetch()} />
           </View>
         ) : services.length > 0 ? (
-          <View style={{ gap: space.md }}>
+          <View style={{ gap: space.md, marginTop: -space.sm }}>
             {bookingClosed ? (
               <Surface style={{ gap: space.xs }}>
                 <ThemedText variant="headline">ההזמנה באפליקציה סגורה כרגע</ThemedText>

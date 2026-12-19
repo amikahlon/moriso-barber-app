@@ -8,6 +8,7 @@ export { Glass, type GlassVariant } from "./Glass";
 export { Surface } from "./Surface";
 export { Group, GroupRow, GroupSeparator } from "./Group";
 export { SectionHeader } from "./SectionHeader";
+export { BrandTitle } from "./BrandTitle";
 export { Page, PageSection, TAB_BAR_CLEARANCE } from "./Page";
 export { BackButton } from "./BackButton";
 export { Button } from "./Button";

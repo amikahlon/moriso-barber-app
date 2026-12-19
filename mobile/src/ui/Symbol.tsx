@@ -51,6 +51,7 @@ const MATERIAL: Partial<Record<SFSymbol, AndroidSymbol>> = {
   "person.2.fill": "group",
   "person.badge.plus": "person_add",
   "person.crop.circle": "account_circle",
+  "person.text.rectangle": "manage_accounts",
   "person.crop.circle.fill": "account_circle",
   "person.fill": "person",
   phone: "call",

@@ -6,7 +6,9 @@ import { useQuery } from "@tanstack/react-query";
 import { scheduleApi, serverErrorMessage } from "../../../../api";
 import { haptics, sectionGap, space } from "../../../../theme";
 import type { AdminCreateBookingDto } from "../../../../types";
-import { Button, Chip, IconButton, Notice, PageSection, Sheet, Surface, TextField, ThemedText } from "../../../../ui";
+import { Button, IconButton, Notice, PageSection, Sheet, Surface, TextField, ThemedText } from "../../../../ui";
+import { ServicePicker, ServiceSummary } from "../../../booking/components";
+import { toHomeService } from "../../../home/model";
 import { TimeGrid } from "../../../booking/components/TimeGrid";
 import { freeTimes } from "../../../booking/model";
 import { adminKeys } from "../../constants/queryKeys";
@@ -36,9 +38,12 @@ export interface NewBookingRequest {
  */
 export function NewBookingSheet({ request, onClose }: { request: NewBookingRequest | null; onClose: () => void }) {
   const date = request?.date ?? null;
-  const { services } = useServicesManager();
+  const servicesManager = useServicesManager();
+  const { services } = servicesManager;
   const create = useAdminCreateBooking();
   const active = useMemo(() => services.filter((service) => service.isActive), [services]);
+  // The same rows the customer picks from: symbol, name, price (and here the length).
+  const choices = useMemo(() => active.map(toHomeService), [active]);
 
   const [bookingFor, setBookingFor] = useState<BookingFor>({ kind: "customer", customer: null });
   const [serviceId, setServiceId] = useState<string>();
@@ -74,6 +79,7 @@ export function NewBookingSheet({ request, onClose }: { request: NewBookingReque
   }, [request, resetCreate]);
 
   const service = active.find((s) => s.id === serviceId);
+  const choice = choices.find((s) => s.id === serviceId);
 
   const slots = useQuery({
     queryKey: adminKeys.slots(date, length),
@@ -169,11 +175,27 @@ export function NewBookingSheet({ request, onClose }: { request: NewBookingReque
           </PageSection>
 
           <PageSection label="שירות">
-            <Surface padded={false} style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: space.xs, padding: space.xs }}>
-              {active.map((s) => (
-                <Chip key={s.id} label={s.name} selected={s.id === serviceId} onSelect={() => pickService(s.id)} />
-              ))}
-            </Surface>
+            {choice ? (
+              <ServiceSummary
+                service={choice}
+                detail={durationLabel(choice.durationMinutes)}
+                onChange={() => {
+                  setServiceId(undefined);
+                  setLength(0);
+                  setTime(undefined);
+                }}
+              />
+            ) : (
+              <ServicePicker
+                services={choices}
+                selectedId={undefined}
+                onSelect={pickService}
+                detail={(s) => durationLabel(s.durationMinutes)}
+                isLoading={servicesManager.isLoading}
+                isError={servicesManager.isLoadingError}
+                onRetry={() => void servicesManager.refetch()}
+              />
+            )}
           </PageSection>
 
           {service ? (

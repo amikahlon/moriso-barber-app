@@ -14,13 +14,15 @@ interface ServicePickerProps {
   isLoading: boolean;
   isError: boolean;
   onRetry: () => void;
+  /** A second line under each name (the admin shows the length). */
+  detail?: (service: HomeService) => string | undefined;
 }
 
 /**
  * The services as a single-choice list: symbol, name, price, and a check on
  * the picked one. Nothing else; the details live on the home price list.
  */
-export function ServicePicker({ services, selectedId, onSelect, isLoading, isError, onRetry }: ServicePickerProps) {
+export function ServicePicker({ services, selectedId, onSelect, isLoading, isError, onRetry, detail }: ServicePickerProps) {
   const { colors } = useTheme();
 
   if (isError) {
@@ -55,6 +57,7 @@ export function ServicePicker({ services, selectedId, onSelect, isLoading, isErr
                     {service.name}
                   </ThemedText>
                 }
+                subtitle={detail?.(service)}
                 leading={<SymbolView name={service.symbol} tintColor={colors.accent} size={22} />}
                 trailing={
                   <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.md }}>

@@ -1,27 +1,29 @@
 /**
- * Booking on the Moriso design system (MOBILE-DESIGN.md): one page, top to
- * bottom in the order a customer decides: the service, then when (day and
- * time in one sheet), then the one primary action, with an optional note
- * folded away above it. State and data live in useBookingFlow; the page
- * frame (title, safe areas, keyboard) is the shared Page.
+ * Booking on the Moriso design system (MOBILE-DESIGN.md): one step at a time,
+ * in the order a customer decides. First only the services; once one is
+ * picked it folds into a row and the days appear; a day brings its times; a
+ * time brings the summary, an optional note and the one primary action. Each
+ * new step fades in and the page scrolls to it. State and data live in
+ * useBookingFlow; the page frame (title, safe areas, keyboard) is the shared Page.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { StyleSheet, View, type ScrollViewInstance } from "react-native";
+import { type ScrollViewInstance } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 
 import { space, useTheme } from "../../src/theme";
-import { Button, Notice, Page, PageSection, Surface, TextField } from "../../src/ui";
+import { Button, Notice, Page, PageSection, Surface, TextField, ThemedText } from "../../src/ui";
 import {
   BookingConfirmed,
   BookingSubmit,
   DayCalendar,
   ServicePicker,
+  ServiceSummary,
   TimeGrid,
 } from "../../src/features/booking/components";
 import { useBookingFlow } from "../../src/features/booking/hooks";
 
-type SectionKey = "when" | "submit";
+type SectionKey = "day" | "time" | "submit";
 
 export default function BookingScreen() {
   const { colors } = useTheme();
@@ -48,6 +50,7 @@ export default function BookingScreen() {
         if (confirmedRef.current) {
           reset();
           setNoteOpen(false);
+          sectionY.current = {};
         }
       },
       [reset],
@@ -59,11 +62,33 @@ export default function BookingScreen() {
     if (y !== undefined) scrollRef.current?.scrollTo({ y: Math.max(0, y - space.lg), animated: true });
   };
 
+  // A step that is about to appear has no position yet: remember it, and
+  // scroll once its layout arrives.
+  const pendingScroll = useRef<SectionKey | null>(null);
+  const goTo = (key: SectionKey) => {
+    if (sectionY.current[key] !== undefined) scrollTo(key);
+    else pendingScroll.current = key;
+  };
+  // Measured on each step's outer wrapper, a direct child of the page's
+  // scroll content, so `y` is the step's place on the page (a PageSection
+  // inside the fade-in wrapper would report 0, its place in the wrapper).
+  const onSectionLayout = (key: SectionKey, y: number) => {
+    sectionY.current[key] = y;
+    if (pendingScroll.current === key) {
+      pendingScroll.current = null;
+      scrollTo(key);
+    }
+  };
+  // A step that went away (service changed, day dropped) has no position.
+  const forget = (...keys: SectionKey[]) => {
+    for (const key of keys) delete sectionY.current[key];
+  };
+
   // A lost time (taken by someone else, or passed) brings the customer back to
   // the times, where the notice explains it and a fresh list is waiting.
   const lost = flow.lost;
   useEffect(() => {
-    if (lost) scrollTo("when");
+    if (lost) scrollTo("time");
   }, [lost]);
 
   const nextDay = () => {
@@ -80,107 +105,140 @@ export default function BookingScreen() {
               onDone={() => {
                 reset();
                 setNoteOpen(false);
+                sectionY.current = {};
                 router.navigate("/(app)/home");
               }}
               onViewBookings={() => {
                 reset();
                 setNoteOpen(false);
+                sectionY.current = {};
                 router.navigate("/(app)/my-bookings");
               }}
             />
           ) : (
             <>
-              <PageSection label="שירות">
-                <ServicePicker
-                  services={flow.services.services}
-                  selectedId={flow.service?.id}
-                  onSelect={(id) => {
-                    flow.selectService(id);
-                    scrollTo("when");
-                  }}
-                  isLoading={flow.services.isLoading}
-                  isError={flow.services.isError}
-                  onRetry={() => void flow.services.refetch()}
-                />
-              </PageSection>
-
-              {/* Day and time are one decision, so they share one sheet. */}
-              <PageSection label="מתי" onLayoutY={(y) => (sectionY.current.when = y)}>
-                <Surface style={{ gap: space.lg }}>
-                  <DayCalendar
-                    days={flow.days.items}
-                    selected={flow.date}
-                    onSelect={flow.selectDate}
-                    isLoading={flow.days.isLoading}
-                    isError={flow.days.isError}
-                    onRetry={() => void flow.days.refetch()}
-                  />
-                  <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: colors.border }} />
-                  {lost ? (
-                    <Animated.View key={lost.time} entering={FadeIn.duration(200)}>
-                      <Notice
-                        title={lost.reason === "taken" ? `השעה ${lost.time} נתפסה` : `השעה ${lost.time} כבר עברה`}
-                        message={
-                          lost.reason === "taken"
-                            ? "מישהו הספיק לקבוע אותה לפני רגע. השעות כאן מעודכנות, בחר שעה אחרת."
-                            : "השעות כאן מעודכנות, בחר שעה אחרת."
-                        }
-                        style={{ backgroundColor: colors.background }}
-                      />
-                    </Animated.View>
-                  ) : null}
-                  <TimeGrid
-                    key={flow.date}
-                    times={flow.times.items}
-                    selected={flow.time}
-                    onSelect={(time) => {
-                      flow.selectTime(time);
-                      scrollTo("submit");
+              <PageSection label="בחירת שירות">
+                {flow.service ? (
+                  <ServiceSummary
+                    service={flow.service}
+                    onChange={() => {
+                      forget("day", "time", "submit");
+                      flow.changeService();
                     }}
-                    needsService={!flow.service}
-                    isLoading={flow.times.isLoading}
-                    isError={flow.times.isError}
-                    onRetry={() => void flow.times.refetch()}
-                    onOtherDay={flow.days.items.at(-1)?.date !== flow.date ? nextDay : undefined}
                   />
-                </Surface>
-              </PageSection>
-
-              <View style={{ gap: space.md }} onLayout={(e) => (sectionY.current.submit = e.nativeEvent.layout.y)}>
-                {noteOpen || flow.notes ? (
-                  <Animated.View entering={FadeIn.duration(200)}>
-                    <TextField
-                      label="הערה לספר"
-                      optional
-                      placeholder="למשל: קצר בצדדים, בלי מכונה"
-                      value={flow.notes}
-                      onChangeText={flow.setNotes}
-                      multiline
-                      maxLength={300}
-                      autoFocus={noteOpen && !flow.notes}
-                      autoComplete="off"
-                      textContentType="none"
-                    />
-                  </Animated.View>
                 ) : (
-                  <Button
-                    variant="plain"
-                    label="הוספת הערה לספר"
-                    icon="square.and.pencil"
-                    onPress={() => setNoteOpen(true)}
-                    style={{ alignSelf: "flex-end" }}
+                  <ServicePicker
+                    services={flow.services.services}
+                    selectedId={undefined}
+                    onSelect={(id) => {
+                      flow.selectService(id);
+                      goTo("day");
+                    }}
+                    isLoading={flow.services.isLoading}
+                    isError={flow.services.isError}
+                    onRetry={() => void flow.services.refetch()}
                   />
                 )}
-                <BookingSubmit
-                  service={flow.service}
-                  dayLabel={flow.dateLabel}
-                  time={flow.time}
-                  onSubmit={() => void flow.submit()}
-                  submitting={flow.submitting}
-                  error={flow.error}
-                  timeLost={!!lost}
-                />
-              </View>
+              </PageSection>
+
+              {flow.service ? (
+                <Animated.View entering={FadeIn.duration(250)} onLayout={(e) => onSectionLayout("day", e.nativeEvent.layout.y)}>
+                  <PageSection label="באיזה יום?">
+                    <Surface>
+                      <DayCalendar
+                        days={flow.days.items}
+                        selected={flow.date}
+                        onSelect={(next) => {
+                          flow.selectDate(next);
+                          goTo("time");
+                        }}
+                        isLoading={flow.days.isLoading}
+                        isError={flow.days.isError}
+                        onRetry={() => void flow.days.refetch()}
+                      />
+                    </Surface>
+                  </PageSection>
+                </Animated.View>
+              ) : null}
+
+              {flow.service && flow.date ? (
+                <Animated.View entering={FadeIn.duration(250)} onLayout={(e) => onSectionLayout("time", e.nativeEvent.layout.y)}>
+                  <PageSection label="באיזו שעה?">
+                    <Surface style={{ gap: space.lg }}>
+                      <ThemedText variant="headline">{flow.dateLabel}</ThemedText>
+                      {lost ? (
+                        <Animated.View key={lost.time} entering={FadeIn.duration(200)}>
+                          <Notice
+                            title={lost.reason === "taken" ? `השעה ${lost.time} נתפסה` : `השעה ${lost.time} כבר עברה`}
+                            message={
+                              lost.reason === "taken"
+                                ? "מישהו הספיק לקבוע אותה לפני רגע. השעות כאן מעודכנות, בחר שעה אחרת."
+                                : "השעות כאן מעודכנות, בחר שעה אחרת."
+                            }
+                            style={{ backgroundColor: colors.background }}
+                          />
+                        </Animated.View>
+                      ) : null}
+                      <TimeGrid
+                        key={flow.date}
+                        times={flow.times.items}
+                        selected={flow.time}
+                        onSelect={(time) => {
+                          flow.selectTime(time);
+                          goTo("submit");
+                        }}
+                        needsService={false}
+                        isLoading={flow.times.isLoading}
+                        isError={flow.times.isError}
+                        onRetry={() => void flow.times.refetch()}
+                        onOtherDay={flow.days.items.at(-1)?.date !== flow.date ? nextDay : undefined}
+                      />
+                    </Surface>
+                  </PageSection>
+                </Animated.View>
+              ) : null}
+
+              {flow.service && flow.date && (flow.time || flow.error) ? (
+                <Animated.View
+                  entering={FadeIn.duration(250)}
+                  style={{ gap: space.md }}
+                  onLayout={(e) => onSectionLayout("submit", e.nativeEvent.layout.y)}
+                >
+                  {noteOpen || flow.notes ? (
+                    <Animated.View entering={FadeIn.duration(200)}>
+                      <TextField
+                        label="הערה לספר"
+                        optional
+                        placeholder="למשל: קצר בצדדים, בלי מכונה"
+                        value={flow.notes}
+                        onChangeText={flow.setNotes}
+                        multiline
+                        maxLength={300}
+                        autoFocus={noteOpen && !flow.notes}
+                        autoComplete="off"
+                        textContentType="none"
+                      />
+                    </Animated.View>
+                  ) : (
+                    <Button
+                      variant="plain"
+                      label="הוספת הערה לספר"
+                      icon="square.and.pencil"
+                      onPress={() => setNoteOpen(true)}
+                      style={{ alignSelf: "flex-end" }}
+                    />
+                  )}
+                  <BookingSubmit
+                    service={flow.service}
+                    dayLabel={flow.dateLabel}
+                    time={flow.time}
+                    onSubmit={() => void flow.submit()}
+                    submitting={flow.submitting}
+                    error={flow.error}
+                    timeLost={!!lost}
+                  />
+                </Animated.View>
+              ) : null}
             </>
           )}
     </Page>

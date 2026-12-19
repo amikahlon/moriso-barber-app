@@ -6,14 +6,18 @@ import type { Booking } from "../../../../types";
 import { Surface, ThemedText } from "../../../../ui";
 import { customerName, fromMinutes, nowMinutes, todayKey, toMinutes } from "../../model";
 
-/** Height of one hour: a 30-minute haircut is a comfortable 40pt block. */
-const HOUR = 80;
+/** Height of one hour: a 30-minute haircut is a comfortable 48pt block. */
+const HOUR = 96;
 const PER_MINUTE = HOUR / 60;
 const HOURS_COLUMN = 48;
 /** A block never gets thinner than one line of text. */
 const MIN_BLOCK = 22;
 /** A tap on free time books from the quarter hour it landed in. */
 const SNAP = 15;
+/** Air between back-to-back bookings, so each reads as its own block. */
+const BLOCK_GAP = 3;
+/** Two lines (name, then service) from this height; one line below it. */
+const ROOMY = 44;
 
 type Range = { startTime: string; endTime: string };
 
@@ -29,8 +33,9 @@ const endOf = (range: Range) => toMinutes(range.endTime || range.startTime);
 
 /**
  * The day as a phone calendar's day view: hours down the right edge, a line
- * per hour, working hours white and the rest muted, each booking a coffee
- * block as tall as it is long (name and time inside), blocks hatched, and a
+ * per hour, working hours white and the rest muted, each booking a light
+ * coffee block with a solid coffee edge, as tall as it is long (name and time
+ * inside) and a few points apart from its neighbours, blocks hatched, and a
  * red "now" line on today. Tapping a booking opens it; tapping free working
  * time books at that quarter hour.
  */
@@ -52,6 +57,17 @@ export function DayGrid({ date, day, bookings, onOpenBooking, onBook }: DayGridP
   const place = (range: Range) => {
     const s = toMinutes(range.startTime);
     return { top: top(s), height: Math.max((endOf(range) - s) * PER_MINUTE, MIN_BLOCK) };
+  };
+  // Where the next booking starts, so a block stretched to the minimum height
+  // never runs into the one after it.
+  const starts = bookings.map((b) => toMinutes(b.startTime)).sort((a, b) => a - b);
+  const placeBooking = (booking: Booking) => {
+    const s = toMinutes(booking.startTime);
+    const box = place(booking);
+    const next = starts.find((start) => start > s);
+    const room = next === undefined ? box.height : top(next) - box.top;
+    const height = Math.min(box.height, room) - BLOCK_GAP;
+    return { top: box.top + BLOCK_GAP / 2, height: Math.max(height, 12) };
   };
   const hours = Array.from({ length: (end - start) / 60 + 1 }, (_, index) => start + index * 60);
 
@@ -152,11 +168,11 @@ export function DayGrid({ date, day, bookings, onOpenBooking, onBook }: DayGridP
           ))}
 
           {bookings.map((booking) => {
-            const box = place(booking);
+            const box = placeBooking(booking);
             const done = isPast || (isToday && endOf(booking) <= now);
             const name = customerName(booking);
             // Two lines (name + service) only where they fit without clipping.
-            const roomy = box.height >= 52;
+            const roomy = box.height >= ROOMY;
             return (
               <Pressable
                 key={booking.id}
@@ -167,28 +183,32 @@ export function DayGrid({ date, day, bookings, onOpenBooking, onBook }: DayGridP
                   position: "absolute",
                   left: space.xs,
                   right: space.xs,
-                  top: box.top + 1,
-                  height: box.height - 2,
+                  top: box.top,
+                  height: box.height,
                   borderRadius: radius.sm,
                   borderCurve: "continuous",
-                  backgroundColor: colors.accent,
-                  opacity: pressed ? 0.75 : done ? 0.5 : 1,
+                  // A light wash of the accent, with the accent itself as the
+                  // leading edge: neighbours stay apart, names stay readable.
+                  backgroundColor: `${colors.accent}2E`,
+                  borderRightWidth: 3,
+                  borderRightColor: colors.accent,
+                  opacity: pressed ? 0.7 : done ? 0.5 : 1,
                   paddingHorizontal: space.sm,
-                  paddingVertical: roomy ? space.xs + 2 : 0,
+                  paddingVertical: roomy ? space.xs + 1 : 0,
                   justifyContent: roomy ? "flex-start" : "center",
                   overflow: "hidden",
                 })}
               >
                 <View style={{ flexDirection: "row-reverse", alignItems: "baseline", gap: space.sm }}>
-                  <ThemedText variant="footnote" tone="onAccent" chrome numberOfLines={1} style={{ flexShrink: 1, fontWeight: "600" }}>
+                  <ThemedText variant="footnote" chrome numberOfLines={1} style={{ flexShrink: 1, fontWeight: "600" }}>
                     {name}
                   </ThemedText>
-                  <ThemedText variant="caption" tone="onAccent" chrome style={{ opacity: 0.8, fontVariant: ["tabular-nums"] }}>
+                  <ThemedText variant="caption" tone="accent" chrome style={{ fontWeight: "600", fontVariant: ["tabular-nums"] }}>
                     {booking.startTime.slice(0, 5)}
                   </ThemedText>
                 </View>
                 {roomy && booking.service ? (
-                  <ThemedText variant="caption" tone="onAccent" chrome numberOfLines={1} style={{ opacity: 0.8 }}>
+                  <ThemedText variant="caption" tone="muted" chrome numberOfLines={1}>
                     {booking.service.name}
                   </ThemedText>
                 ) : null}

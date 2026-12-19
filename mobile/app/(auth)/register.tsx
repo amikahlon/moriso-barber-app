@@ -60,7 +60,7 @@ export default function RegisterScreen() {
             <TextField
               ref={emailRef}
               label="אימייל"
-              placeholder="name@example.com"
+              placeholder="המייל שלך"
               value={field.value}
               onChangeText={field.onChange}
               onBlur={field.onBlur}

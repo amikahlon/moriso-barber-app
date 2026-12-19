@@ -12,6 +12,7 @@ import { useCreateBooking } from "./useCreateBooking";
 import { useOpenDays } from "./useOpenDays";
 import { useOwnBookingCheck, type OwnBookingCheck } from "./useOwnBookingCheck";
 import { bookingQueryKeys } from "../constants/queryKeys";
+import { normalizeDateKey, parseDateKey } from "../../../utils/calendar";
 
 /** The request may have been saved without our hearing back, and we could not check. */
 const UNCONFIRMED_MESSAGE = "החיבור נקטע ולא קיבלנו אישור. בדוק במסך התורים שלי לפני שתנסה שוב.";
@@ -34,9 +35,13 @@ export interface LostTime {
 }
 
 /**
- * The booking screen's state and actions: service, day, time and a note, then
- * one submit. The day defaults to the first open day so times show at once;
- * changing the service or day clears the time, which may no longer fit.
+ * The booking screen's state and actions, one step at a time: the service,
+ * then a day, then a time, then a note and one submit. Nothing is preselected
+ * past the service, so each step asks for one choice; changing the service or
+ * day clears the time, which may no longer fit.
+ *
+ * Today is offered only while it still has a free time for the chosen service
+ * (the open-days list says which days are open, not what is left in them).
  *
  * Times refresh every 15 seconds. If the picked time drops out of a fresh
  * list (or the server answers 409 on submit) the time is cleared and `lost`
@@ -63,11 +68,28 @@ export function useBookingFlow() {
 
   const service = servicesQuery.services.find((s) => s.id === serviceId);
 
+  // Today's free times for this service: when none are left (all taken, or
+  // the hours have passed) today drops out of the calendar. Shares its cache
+  // with the times query below once today is the picked day.
+  const todayKey = normalizeDateKey(new Date());
+  const todayOpen = !!openDaysQuery.data?.some((day) => normalizeDateKey(parseDateKey(day.date)) === todayKey);
+  const todayQuery = useAvailableSlots({
+    date: todayOpen ? todayKey : null,
+    durationMinutes: service?.durationMinutes ?? null,
+  });
+  const todayFull = todayQuery.data ? freeTimes(todayKey, todayQuery.data).length === 0 : false;
+  // Kept while it is the picked day, so a time lost there is explained in
+  // place ("taken", "the day is full, next day") rather than vanishing.
+  const hideToday = todayFull && pickedDate !== todayKey;
+
   const days = useMemo<DayOption[]>(
-    () => (openDaysQuery.data ?? []).map((day) => toDayOption(day.date)),
-    [openDaysQuery.data],
+    () =>
+      (openDaysQuery.data ?? [])
+        .map((day) => toDayOption(day.date))
+        .filter((day) => !(hideToday && day.date === todayKey)),
+    [openDaysQuery.data, hideToday, todayKey],
   );
-  const date = days.some((d) => d.date === pickedDate) ? pickedDate : days[0]?.date;
+  const date = days.some((d) => d.date === pickedDate) ? pickedDate : undefined;
 
   const slotsQuery = useAvailableSlots({ date: date ?? null, durationMinutes: service?.durationMinutes ?? null });
   const times = useMemo(
@@ -95,6 +117,14 @@ export function useBookingFlow() {
   // Stable (setters only), so the screen can use it in effects.
   const selectService = useCallback((id: string) => {
     setServiceId(id);
+    setTime(undefined);
+    setError(null);
+    setLost(null);
+  }, []);
+
+  /** Back to the service list, to pick another; the day stays if it was picked. */
+  const changeService = useCallback(() => {
+    setServiceId(undefined);
     setTime(undefined);
     setError(null);
     setLost(null);
@@ -175,7 +205,14 @@ export function useBookingFlow() {
 
   return {
     services: servicesQuery,
-    days: { items: days, isLoading: openDaysQuery.isLoading, isError: openDaysQuery.isLoadingError, refetch: openDaysQuery.refetch },
+    days: {
+      items: days,
+      // Today's check is part of knowing the days, so the calendar waits for it
+      // rather than showing today and then taking it away.
+      isLoading: openDaysQuery.isLoading || (todayOpen && !!service && todayQuery.isLoading),
+      isError: openDaysQuery.isLoadingError,
+      refetch: openDaysQuery.refetch,
+    },
     times: {
       items: times,
       isLoading: !!service && !!date && slotsQuery.isLoading,
@@ -189,6 +226,7 @@ export function useBookingFlow() {
     notes,
     setNotes,
     selectService,
+    changeService,
     selectDate,
     selectTime,
     submit,

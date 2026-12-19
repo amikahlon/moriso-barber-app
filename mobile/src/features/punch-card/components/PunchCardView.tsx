@@ -32,11 +32,14 @@ const STAGGER_START_MS = 200;
 const FLIP_TIMING = { duration: 560, easing: easing.inOut } as const;
 const PERSPECTIVE = 1200;
 
-const HOW_IT_WORKS = [
-  "כל תספורת, ניקוב אחד.",
-  "בניקוב העשירי תקבל התראה.",
-  "התספורת הבאה עלינו.",
-];
+/** The back of the card, in reading order (also what a screen reader says there). */
+const backCopy = (size: number) => ({
+  title: "לסטייל טוב מגיע פרס!",
+  body: "בסיום כל תספורת, מוריסו מוסיף לך ניקוב לכרטיסייה.",
+  question: `הגעת ל-${size} ניקובים?`,
+  reward: "התספורת הבאה על מוריסו!",
+});
+const backAccessibilityLabel = (size: number) => Object.values(backCopy(size)).join(" ");
 
 /**
  * The punch card as a physical object: a coffee wallet card with the punches
@@ -95,7 +98,7 @@ export function PunchCardView({ card, flippable = true }: { card: PunchCard; fli
   return (
     <PressableScale
       onPress={toggle}
-      accessibilityLabel={cardAccessibilityLabel(card)}
+      accessibilityLabel={flipped ? backAccessibilityLabel(card.size) : cardAccessibilityLabel(card)}
       accessibilityHint={flipped ? "מחזיר את הכרטיסייה" : "מציג איך הכרטיסייה עובדת"}
       style={{ width: "100%", aspectRatio: CARD_RATIO }}
     >
@@ -109,7 +112,7 @@ export function PunchCardView({ card, flippable = true }: { card: PunchCard; fli
         style={[{ position: "absolute", inset: 0, backfaceVisibility: "hidden", opacity: 0 }, backStyle]}
       >
         <CardFace>
-          <BackContent />
+          <BackContent size={card.size} />
         </CardFace>
       </Animated.View>
     </PressableScale>
@@ -237,40 +240,93 @@ function FrontContent({ card, stagger, hint }: { card: PunchCard; stagger: boole
   );
 }
 
-function BackContent() {
+/**
+ * The back is a fixed-size card, so its text grows less with Dynamic Type than
+ * elsewhere (the full text is in the card's accessibility label).
+ */
+const BACK_TEXT_SCALE = 1.15;
+const STRIP_DOT = 10;
+const STRIP_GIFT = 30;
+
+/**
+ * "How it works", told as a little story: the headline, one plain sentence,
+ * then the card itself in miniature (a row of punch rings that ends in a
+ * bright gift), and the reward set under it, the question quiet and the
+ * answer bold. A small turn-back mark in the corner says a tap flips it back.
+ */
+function BackContent({ size }: { size: number }) {
   const { colors } = useTheme();
+  const copy = backCopy(size);
+  const rings = Array.from({ length: Math.max(size - 1, 0) }, (_, index) => index);
 
   return (
     <>
-      <ThemedText variant="headline" tone="onAccent" chrome>
-        איך זה עובד
-      </ThemedText>
-      <View style={{ gap: space.sm }}>
-        {HOW_IT_WORKS.map((line, index) => (
-          <View key={line} style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.md }}>
-            <View
-              style={{
-                width: 24,
-                height: 24,
-                borderRadius: 12,
-                backgroundColor: colors.onAccent,
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <ThemedText variant="caption" tone="accent" chrome align="center">
-                {index + 1}
-              </ThemedText>
-            </View>
-            <ThemedText variant="subhead" tone="onAccent" chrome style={{ flex: 1 }}>
-              {line}
-            </ThemedText>
+      <View style={{ gap: space.xs }}>
+        <View style={{ flexDirection: "row-reverse", alignItems: "flex-start", gap: space.md }}>
+          <ThemedText variant="title" tone="onAccent" chrome maxFontSizeMultiplier={BACK_TEXT_SCALE} style={{ flex: 1 }}>
+            {copy.title}
+          </ThemedText>
+          <View style={{ opacity: 0.55, paddingTop: 5 }}>
+            <SymbolView name="arrow.uturn.backward" tintColor={colors.onAccent} size={15} />
           </View>
-        ))}
+        </View>
+        <ThemedText variant="footnote" tone="onAccent" chrome maxFontSizeMultiplier={BACK_TEXT_SCALE} style={{ opacity: 0.8 }}>
+          {copy.body}
+        </ThemedText>
       </View>
-      <ThemedText variant="footnote" tone="onAccent" chrome style={{ opacity: 0.7 }}>
-        הקש כדי לחזור
-      </ThemedText>
+
+      {/* The card in miniature: punches on a thread, the last one is the gift. */}
+      <View style={{ flexDirection: "row-reverse", alignItems: "center", height: STRIP_GIFT }}>
+        <View
+          style={{
+            position: "absolute",
+            right: STRIP_DOT / 2,
+            left: STRIP_GIFT / 2,
+            height: 1,
+            backgroundColor: colors.onAccent,
+            opacity: 0.25,
+          }}
+        />
+        <View style={{ flex: 1, flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", marginLeft: space.sm }}>
+          {rings.map((index) => (
+            <View
+              key={index}
+              style={{
+                width: STRIP_DOT,
+                height: STRIP_DOT,
+                borderRadius: STRIP_DOT / 2,
+                // All alike: an illustration, never mistaken for the customer's own punches.
+                backgroundColor: colors.accent,
+                borderWidth: 1.5,
+                borderColor: colors.onAccent,
+                opacity: 0.6,
+              }}
+            />
+          ))}
+        </View>
+        <View
+          style={{
+            width: STRIP_GIFT,
+            height: STRIP_GIFT,
+            borderRadius: STRIP_GIFT / 2,
+            backgroundColor: colors.onAccent,
+            alignItems: "center",
+            justifyContent: "center",
+            boxShadow: "0 0 0 4px rgba(255,255,255,0.18)",
+          }}
+        >
+          <SymbolView name="gift.fill" tintColor={colors.accent} size={16} />
+        </View>
+      </View>
+
+      <View style={{ gap: 1 }}>
+        <ThemedText variant="footnote" tone="onAccent" chrome maxFontSizeMultiplier={BACK_TEXT_SCALE} style={{ opacity: 0.75 }}>
+          {copy.question}
+        </ThemedText>
+        <ThemedText variant="headline" tone="onAccent" chrome maxFontSizeMultiplier={BACK_TEXT_SCALE} style={{ fontWeight: "700" }}>
+          {copy.reward}
+        </ThemedText>
+      </View>
     </>
   );
 }

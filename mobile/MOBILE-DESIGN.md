@@ -142,6 +142,10 @@ src/ui/               the kit, built only from src/theme
   Page, PageSection   the screen shell: cream ScrollView, safe areas, keyboard, pull to
                       refresh, large title (+ optional header slot); PageSection = small
                       muted label over one container. TAB_BAR_CLEARANCE for tab screens
+                      Page title (user request, Dec 2026): the brand's two weights, as in
+                      GuestHero: words up to the last w200 primary, the last word w800
+                      coffee ("התורים שלי", a one-word title is all coffee), tracking
+                      -0.6, chrome-bounded (1.3x). Rejected: plain w700 black (generic).
   Sheet               a self-contained edit task: iOS page sheet (swipe to dismiss),
                       Android full-screen modal; title right, close (xmark) left
   IconButton          small round action inside a row (call, cancel, remove), 44pt hit area

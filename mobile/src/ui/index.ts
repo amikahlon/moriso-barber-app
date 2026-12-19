@@ -9,6 +9,7 @@ export { Surface } from "./Surface";
 export { Group, GroupRow, GroupSeparator } from "./Group";
 export { SectionHeader } from "./SectionHeader";
 export { Page, PageSection, TAB_BAR_CLEARANCE } from "./Page";
+export { BackButton } from "./BackButton";
 export { Button } from "./Button";
 export { Chip } from "./Chip";
 export { SelectTile } from "./SelectTile";

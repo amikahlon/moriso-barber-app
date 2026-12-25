@@ -1,17 +1,37 @@
 import type { PunchCard } from "../../types";
 
-/**
- * The counter under the card: "נותרו לך 3 ניקובים עד לתספורת חינם".
- * `value` is null on a full card (a gift takes the number's place).
- */
-export function remainingCopy(card: PunchCard): { lead: string; value: string | null; unit: string; goal: string } {
+/** The two lines under the card: where the customer stands and what comes next. */
+export function progressCopy(
+  card: PunchCard,
+  hasBooking = false,
+): { title: string; message: string } {
+  if (card.isRewardReady && hasBooking) {
+    return {
+      title: "התספורת הבאה עלינו",
+      message:
+        "הכרטיסייה מלאה, אז התור הקרוב שלך עלינו. אחריו הכרטיסייה תתחיל מחדש.",
+    };
+  }
   if (card.isRewardReady) {
-    return { lead: "הכרטיסייה מלאה", value: null, unit: "התספורת הבאה", goal: "עלינו" };
+    return {
+      title: "התספורת הבאה עלינו",
+      message:
+        "הכרטיסייה מלאה. בתור הבא הספר יממש אותה, והכרטיסייה תתחיל מחדש.",
+    };
+  }
+  if (card.punches === 0) {
+    return {
+      title: "הכרטיסייה מחכה לניקוב הראשון",
+      message: `בכל תספורת הספר מנקב לך אחד. אחרי ${card.size}, התספורת הבאה עלינו.`,
+    };
   }
   if (card.remaining === 1) {
-    return { lead: "נותר לך", value: "1", unit: "ניקוב", goal: "עד לתספורת חינם" };
+    return { title: "עוד תספורת אחת", message: "והתספורת שאחריה עלינו." };
   }
-  return { lead: "נותרו לך", value: String(card.remaining), unit: "ניקובים", goal: "עד לתספורת חינם" };
+  return {
+    title: `עוד ${card.remaining} תספורות`,
+    message: "עד התספורת החינמית.",
+  };
 }
 
 /** What a screen reader says for the whole card. */

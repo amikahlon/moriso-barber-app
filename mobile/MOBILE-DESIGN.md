@@ -629,6 +629,20 @@ and structural sharing leaves unchanged data alone, so nothing flickers or jumps
   - Retries: two more tries on a dropped line, one on a timeout, none on a 4xx.
   - Mutations never retry.
 
+### App updates (EAS Update, 2026-12-29)
+- `expo-updates`, runtime version `fingerprint`, channels `preview` / `production` (eas.json;
+  matches `eas update:configure`). Live from the first store build that includes it.
+- Checked on launch (default, on load) and on return to the foreground at most every 30
+  minutes; downloaded in the background.
+- Once downloaded: `UpdateBanner` (`src/features/updates`, mounted in the root layout), a
+  regular-glass card sliding down from the top (spring; it slides, never fades: glass at
+  partial opacity renders wrong on iOS), the coffee wordmark (64pt), a hairline,
+  "גרסה חדשה מוכנה" / "כמה שיפורים קטנים מחכים לך", a small coffee "רענון" capsule and a quiet
+  x ("לא עכשיו", hides it for the session; the update then starts on the next launch).
+  "רענון" restarts behind the splash's cream and logo (`reloadScreenOptions`, fading, no
+  spinner), so it reads as a launch. Hidden offline (the offline capsule's place) and in
+  development.
+
 ### Risk register
 1. **RISK: liquid glass on the hero, over the real shop photo.**
    gain: the Apple-glass signature exactly where the eye goes first.

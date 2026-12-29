@@ -56,6 +56,12 @@
         "projectId": "26456ff0-213d-4e61-84e5-ea21b02c73c6"
       }
     },
-    "owner": "ami_kahlon"
+    "owner": "ami_kahlon",
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/26456ff0-213d-4e61-84e5-ea21b02c73c6"
+    }
   }
 }

@@ -6,6 +6,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { AuthProvider } from "../src/features/auth/providers/AuthProvider";
 import { useSplashHandoff } from "../src/features/launch";
 import { OfflineBanner } from "../src/features/network/OfflineBanner";
+import { UpdateBanner } from "../src/features/updates/UpdateBanner";
 import { useRefreshOnResume } from "../src/features/network/useRefreshOnResume";
 import { useNotificationRouting } from "../src/features/notifications/hooks";
 import { queryClient } from "../src/lib/queryClient";
@@ -44,6 +45,7 @@ export default function RootLayout() {
           <StatusBar style="auto" />
           <Stack screenOptions={{ headerShown: false }} />
           <OfflineBanner />
+          <UpdateBanner />
         </AuthProvider>
       </QueryClientProvider>
     </GestureHandlerRootView>

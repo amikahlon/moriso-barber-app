@@ -1,4 +1,4 @@
-import { Linking, View } from "react-native";
+import { View } from "react-native";
 import { SymbolView } from "../../../../ui/Symbol";
 
 import { space, useTheme } from "../../../../theme";
@@ -6,6 +6,7 @@ import type { Booking } from "../../../../types";
 import { Button, Group, GroupRow, GroupSeparator, Sheet, ThemedText } from "../../../../ui";
 import { useAdminCancelBooking, useAdminPunchCard } from "../../hooks";
 import { customerName, customerPhone, durationLabel, isGuest, rangeText, relativeDayTitle, toMinutes, todayKey } from "../../model";
+import { callPhone } from "../../../../utils/phone";
 
 /**
  * One booking, opened from the calendar: when, who and what, then what the
@@ -66,7 +67,7 @@ export function BookingSheet({ booking, onClose }: { booking: Booking | null; on
 
       <View style={{ gap: space.sm }}>
         {phone ? (
-          <Button icon="phone.fill" label={`התקשרות אל ${name}`} onPress={() => void Linking.openURL(`tel:${phone}`)} />
+          <Button icon="phone.fill" label={`התקשרות אל ${name}`} onPress={() => callPhone(phone)} />
         ) : null}
         {canPunch ? <PunchAction booking={booking} /> : null}
       </View>

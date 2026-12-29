@@ -1,12 +1,14 @@
-import type { ReactNode } from "react";
-import { Linking, Pressable, View } from "react-native";
+import { useMemo, type ReactNode } from "react";
+import { Pressable, View } from "react-native";
 import { SymbolView } from "../../../../ui/Symbol";
 
 import type { CalendarDay } from "../../../../api/schedule.api";
 import { radius, space, useTheme } from "../../../../theme";
 import type { Booking } from "../../../../types";
-import { Badge, Button, IconButton, SegmentedControl, Surface, ThemedText } from "../../../../ui";
+import { Badge, Button, IconButton, SegmentedControl, SkeletonList, Surface, ThemedText } from "../../../../ui";
+import { useClockAt } from "../../../../hooks";
 import {
+  agendaClockMoments,
   customerName,
   customerPhone,
   dayTitle,
@@ -21,6 +23,7 @@ import {
   todayKey,
 } from "../../model";
 import { DayGrid } from "./DayGrid";
+import { callPhone } from "../../../../utils/phone";
 
 /** Wide enough for "09:00" in the headline size, also at larger text settings. */
 const TIME_COLUMN = 56;
@@ -70,12 +73,17 @@ interface DayAgendaProps {
  * "הוספת תור"; a closed day offers to open it.
  */
 export function DayAgenda({ date, day, bookings, view, onViewChange, onOpenBooking, onBook, onNewBooking, onOpenDay }: DayAgendaProps) {
-  if (!day) return <Surface style={{ minHeight: 260 }} accessibilityLabel="טוען את היום" />;
+  // Today's view follows the clock (the "עכשיו" mark, free gaps from now, done
+  // bookings): it re-renders as the minutes move on, without any new data.
+  // Only this day re-renders, not the calendar screen; other days never tick.
+  const moments = useMemo(() => agendaClockMoments(date), [date]);
+  const clock = useClockAt(moments);
+  if (!day) return <SkeletonList rows={4} label="טוען את היום" />;
 
   const today = todayKey();
   const isPast = date < today;
   const isToday = date === today;
-  const now = nowMinutes();
+  const now = nowMinutes(new Date(clock));
   const open = day.isOpen;
 
   const header = <DayHeader date={date} day={day} />;
@@ -118,7 +126,7 @@ export function DayAgenda({ date, day, bookings, view, onViewChange, onOpenBooki
       </View>
 
       {view === "grid" ? (
-        <DayGrid date={date} day={day} bookings={bookings} onOpenBooking={onOpenBooking} onBook={onBook} />
+        <DayGrid date={date} day={day} bookings={bookings} now={now} onOpenBooking={onOpenBooking} onBook={onBook} />
       ) : (
         <View>
           {items.map((item, index) => {
@@ -301,7 +309,7 @@ function BookingEntry({
           ) : null}
         </Pressable>
         {phone ? (
-          <IconButton symbol="phone.fill" label={`התקשרות אל ${name}`} onPress={() => void Linking.openURL(`tel:${phone}`)} />
+          <IconButton symbol="phone.fill" label={`התקשרות אל ${name}`} onPress={() => callPhone(phone)} />
         ) : null}
       </View>
     </Entry>

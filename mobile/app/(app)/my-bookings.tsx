@@ -7,22 +7,22 @@
  */
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { router } from "expo-router";
+import Animated, { FadeIn } from "react-native-reanimated";
 import { useQueryClient } from "@tanstack/react-query";
 import { SymbolView } from "../../src/ui/Symbol";
 
 import { space, touchTarget, useTheme } from "../../src/theme";
-import { Button, LoadFailed, Notice, Page, Surface, ThemedText } from "../../src/ui";
+import { Button, LoadFailed, LogoLoader, Notice, Page, StaleNotice, Surface, ThemedText } from "../../src/ui";
 import { useConfirmCancelBooking } from "../../src/features/booking/hooks";
+import { openNewBooking } from "../../src/features/booking/navigation";
 import { useMyBooking } from "../../src/features/home/hooks";
 import { useSettingsQuery } from "../../src/features/settings/hooks";
 import { countdownLabel } from "../../src/features/home/model";
-import { formatBookingDate, sortBookingsByStart } from "../../src/features/home/utils/bookings";
+import { formatBookingDate, type CancelState } from "../../src/features/home/utils/bookings";
 import type { Booking } from "../../src/types";
-import { normalizeDateKey, parseDateKey } from "../../src/utils/calendar";
+import { formatDate, normalizeDateKey, parseDateKey } from "../../src/utils/calendar";
+import { callPhone } from "../../src/utils/phone";
 
-/** Roughly one booking sheet, so the page keeps its shape while loading. */
-const PLACEHOLDER_HEIGHT = 150;
 const DATE_COLUMN = 48;
 
 // Hoisted: building an Intl formatter is costly on Hermes.
@@ -37,7 +37,7 @@ function DateBlock({ date, next }: { date: Date; next: boolean }) {
   return (
     <View style={{ width: DATE_COLUMN, alignItems: "center" }}>
       <ThemedText variant="caption" tone="muted" chrome>
-        {weekdayShort.format(date)}
+        {formatDate(weekdayShort, date)}
       </ThemedText>
       <ThemedText
         variant="title"
@@ -48,7 +48,7 @@ function DateBlock({ date, next }: { date: Date; next: boolean }) {
         {date.getDate()}
       </ThemedText>
       <ThemedText variant="caption" tone="muted" chrome>
-        {monthShort.format(date)}
+        {formatDate(monthShort, date)}
       </ThemedText>
     </View>
   );
@@ -59,13 +59,20 @@ function BookingCard({
   next,
   onCancel,
   cancelling,
-  failed,
+  failure,
+  cancelState,
+  onCall,
 }: {
   booking: Booking;
   next: boolean;
   onCancel: () => void;
   cancelling: boolean;
-  failed: boolean;
+  /** Why the last cancel of this booking failed, if it did. */
+  failure: string | null;
+  /** open: the cancel row; call: too close to the start, the row offers a call; none: under way, no row. */
+  cancelState: CancelState;
+  /** Absent when the shop has no phone number. */
+  onCall?: () => void;
 }) {
   const { colors } = useTheme();
   const time = booking.startTime.slice(0, 5);
@@ -93,28 +100,56 @@ function BookingCard({
             </ThemedText>
           </View>
         </View>
-        <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginHorizontal: space.lg }} />
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`ביטול התור של ${date} בשעה ${time}`}
-          disabled={cancelling}
-          onPress={onCancel}
-          style={({ pressed }) => ({
-            minHeight: touchTarget,
-            alignItems: "center",
-            justifyContent: "center",
-            backgroundColor: pressed ? colors.surfaceMuted : "transparent",
-          })}
-        >
-          <ThemedText variant="footnote" tone="destructive" chrome>
-            {cancelling ? "מבטל..." : "ביטול התור"}
-          </ThemedText>
-        </Pressable>
+        {cancelState === "none" ? null : (
+          <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginHorizontal: space.lg }} />
+        )}
+        {cancelState === "none" ? null : cancelState === "call" ? (
+          // The minimum notice has begun: the server would refuse, so say how to cancel instead.
+          <Pressable
+            accessibilityRole={onCall ? "button" : "text"}
+            accessibilityLabel={onCall ? "לביטול התור יש להתקשר למספרה. חיוג למספרה" : "לביטול התור יש להתקשר למספרה"}
+            disabled={!onCall}
+            onPress={onCall}
+            style={({ pressed }) => ({
+              minHeight: touchTarget,
+              flexDirection: "row-reverse",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: space.xs,
+              backgroundColor: pressed ? colors.surfaceMuted : "transparent",
+            })}
+          >
+            {onCall ? <SymbolView name="phone.fill" tintColor={colors.accent} size={13} /> : null}
+            <ThemedText variant="footnote" tone={onCall ? "accent" : "muted"} chrome>
+              לביטול התור יש להתקשר למספרה
+            </ThemedText>
+          </Pressable>
+        ) : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`ביטול התור של ${date} בשעה ${time}`}
+            disabled={cancelling}
+            onPress={onCancel}
+            style={({ pressed }) => ({
+              minHeight: touchTarget,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: pressed ? colors.surfaceMuted : "transparent",
+            })}
+          >
+            <ThemedText variant="footnote" tone="destructive" chrome>
+              {cancelling ? "מבטל..." : "ביטול התור"}
+            </ThemedText>
+          </Pressable>
+        )}
       </Surface>
-      {failed ? <Notice title="התור לא בוטל" message="משהו השתבש. נסה שוב, או התקשר למספרה." /> : null}
+      {failure ? <Notice title="התור לא בוטל" message={failure} /> : null}
     </View>
   );
 }
+
+/** The list arrives as one quiet fade over its placeholder (Reanimated follows Reduce Motion). */
+const LIST_ENTERING = FadeIn.duration(220);
 
 function EmptyBookings() {
   const { colors } = useTheme();
@@ -129,19 +164,20 @@ function EmptyBookings() {
           תור שתקבע יופיע כאן.
         </ThemedText>
       </View>
-      <Button label="קביעת תור" icon="plus" onPress={() => router.navigate("/(app)/booking")} />
+      <Button label="קביעת תור" icon="plus" onPress={() => openNewBooking()} />
     </Surface>
   );
 }
 
 export default function MyBookingsScreen() {
-  const { bookings, isLoading, isLoadingError, refetch } = useMyBooking();
-  const { confirmCancel, cancellingId, failedId } = useConfirmCancelBooking();
+  const { bookings, cancelState, isLoading, isLoadingError, refetch, query } = useMyBooking();
+  const { confirmCancel, cancellingId, failure } = useConfirmCancelBooking();
   const queryClient = useQueryClient();
   const { data: settings } = useSettingsQuery();
   const bookingClosed = settings?.isBookingEnabled === false;
+  const phone = settings?.phone?.trim();
+  const callShop = phone ? () => callPhone(phone) : undefined;
   const [refreshing, setRefreshing] = useState(false);
-  const sorted = sortBookingsByStart(bookings);
 
   const refresh = async () => {
     setRefreshing(true);
@@ -155,26 +191,26 @@ export default function MyBookingsScreen() {
   let content;
   if (isLoading) {
     content = (
-      <View accessible accessibilityLabel="טוען את התורים">
-        <Surface style={{ height: PLACEHOLDER_HEIGHT }} />
-      </View>
+      <LogoLoader label="טוען את התורים" style={{ minHeight: 240 }} />
     );
   } else if (isLoadingError) {
     // "No bookings" here could send the customer to book a second time.
     content = <LoadFailed what="את התורים שלך" onRetry={() => void refetch()} />;
-  } else if (sorted.length === 0) {
+  } else if (bookings.length === 0) {
     content = <EmptyBookings />;
   } else {
     content = (
-      <View style={{ gap: space.lg }}>
-        {sorted.map((booking, index) => (
+      <Animated.View entering={LIST_ENTERING} style={{ gap: space.lg }}>
+        {bookings.map((booking, index) => (
           <BookingCard
             key={booking.id}
             booking={booking}
             next={index === 0}
             onCancel={() => confirmCancel(booking)}
             cancelling={cancellingId === booking.id}
-            failed={failedId === booking.id}
+            failure={failure?.id === booking.id ? failure.message : null}
+            cancelState={cancelState(booking)}
+            onCall={callShop}
           />
         ))}
         {bookingClosed ? null : (
@@ -182,16 +218,17 @@ export default function MyBookingsScreen() {
             variant="plain"
             label="קביעת תור נוסף"
             icon="plus"
-            onPress={() => router.navigate("/(app)/booking")}
+            onPress={() => openNewBooking()}
             style={{ alignSelf: "center" }}
           />
         )}
-      </View>
+      </Animated.View>
     );
   }
 
   return (
     <Page title="התורים שלי" onRefresh={() => void refresh()} refreshing={refreshing}>
+      <StaleNotice query={query} />
       {content}
     </Page>
   );

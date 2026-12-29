@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { View } from "react-native";
 
 import { haptics, space } from "../../../../theme";
@@ -51,7 +51,11 @@ export function AlertSheet({
     }
   }
 
+  /** Set the moment a save is sent: a fast double tap must not save twice. */
+  const inFlight = useRef(false);
+
   const submit = async () => {
+    if (inFlight.current) return;
     const next = {
       title: title.trim() ? undefined : "צריך כותרת.",
       body: body.trim() ? undefined : "מה רוצים לספר ללקוחות?",
@@ -62,12 +66,15 @@ export function AlertSheet({
       return;
     }
     setFailed(false);
+    inFlight.current = true;
     try {
       await onSave({ title: title.trim(), body: body.trim(), isActive });
       haptics.success();
     } catch {
       haptics.error();
       setFailed(true);
+    } finally {
+      inFlight.current = false;
     }
   };
 

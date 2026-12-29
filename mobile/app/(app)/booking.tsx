@@ -6,11 +6,11 @@
  * new step fades in and the page scrolls to it. State and data live in
  * useBookingFlow; the page frame (title, safe areas, keyboard) is the shared Page.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Platform, type ScrollViewInstance } from "react-native";
 import { initialWindowMetrics } from "react-native-safe-area-context";
 import Animated, { FadeIn } from "react-native-reanimated";
-import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams, useNavigation } from "expo-router";
 
 import { space, useTheme } from "../../src/theme";
 import { Button, Notice, Page, PageSection, Surface, TextField, ThemedText } from "../../src/ui";
@@ -24,6 +24,7 @@ import {
   TimeGrid,
 } from "../../src/features/booking/components";
 import { useBookingFlow } from "../../src/features/booking/hooks";
+import { readBookingEntry, type BookingEntryParams } from "../../src/features/booking/entry";
 
 type SectionKey = "day" | "time" | "submit";
 
@@ -45,12 +46,11 @@ export default function BookingScreen() {
   const sectionY = useRef<Partial<Record<SectionKey, number>>>({});
   const [noteOpen, setNoteOpen] = useState(false);
 
-  // Home can open this tab with a service already picked (?serviceId=).
-  const { serviceId } = useLocalSearchParams<{ serviceId?: string }>();
+  // A "קביעת תור" button elsewhere (openNewBooking) asks for a new form, maybe
+  // with a service picked: ?start=<token>&serviceId=. Handled further down.
+  const { start, serviceId } = useLocalSearchParams<BookingEntryParams>();
+  const navigation = useNavigation<{ setParams: (params: BookingEntryParams) => void }>();
   const { selectService, reset, confirmed } = flow;
-  useEffect(() => {
-    if (serviceId) selectService(serviceId);
-  }, [serviceId, selectService]);
 
   // Leaving the tab after booking returns it to an empty form, from the top.
   // This is the only place that clears it after a booking: the buttons on the
@@ -121,19 +121,43 @@ export default function BookingScreen() {
   // fetched again (the times follow once a service and a day are picked). The cached
   // lists stay on screen while they reload.
   const [refreshing, setRefreshing] = useState(false);
-  const refresh = async () => {
-    setRefreshing(true);
+  /** An empty form: nothing picked, no note, no step positions, no pending clear. */
+  const clearForm = () => {
     cancelClear();
     reset();
     setNoteOpen(false);
     pendingScroll.current = null;
     sectionY.current = {};
+  };
+  const refresh = async () => {
+    setRefreshing(true);
+    clearForm();
     try {
       await Promise.all([flow.services.refetch(), flow.days.refetch()]);
     } finally {
       setRefreshing(false);
     }
   };
+
+  // A new booking from a button elsewhere: start over from the top, with the
+  // service picked when one came along (a day or time from an earlier visit
+  // never carries over). The params are then cleared on this screen's own
+  // route, so the request runs once, and the next tap (same params or not)
+  // reads as a new one. Opening the tab from the tab bar sends none: the form
+  // stays as it was.
+  const startNewBooking = useEffectEvent((entry: { serviceId: string | undefined }) => {
+    clearForm();
+    if (entry.serviceId) selectService(entry.serviceId);
+    scrollRef.current?.scrollTo({ y: PAGE_TOP, animated: false });
+    navigation.setParams({ start: undefined, serviceId: undefined });
+  });
+  useEffect(() => {
+    const entry = readBookingEntry({ start, serviceId });
+    // The params are a request from outside (navigation), consumed once and cleared: syncing
+    // with an external system, which is what an effect is for.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (entry) startNewBooking(entry);
+  }, [start, serviceId]);
 
   const nextDay = () => {
     const index = flow.days.items.findIndex((d) => d.date === flow.date);

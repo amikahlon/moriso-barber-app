@@ -1,19 +1,14 @@
-import { useSyncExternalStore } from "react";
 import { View } from "react-native";
 import Animated, { FadeInUp, FadeOutUp } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { onlineManager } from "@tanstack/react-query";
 
 import { elevation, radius, space, useTheme } from "../../theme";
 import { SymbolView, ThemedText } from "../../ui";
 
-const subscribe = (onChange: () => void) => onlineManager.subscribe(onChange);
-const isOnline = () => onlineManager.isOnline();
+import { useIsOnline } from "../../hooks/useIsOnline";
 
-/** Whether the device can reach the internet (NetInfo, through React Query's onlineManager). */
-export function useIsOnline() {
-  return useSyncExternalStore(subscribe, isOnline, isOnline);
-}
+/** Kept here too for existing imports; the hook lives in src/hooks. */
+export { useIsOnline };
 
 /**
  * A small capsule at the top of every screen while there is no connection,

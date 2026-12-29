@@ -6,7 +6,7 @@ import { useUpdateSettings } from "../../../src/features/admin/hooks";
 import { useSettingsQuery } from "../../../src/features/settings/hooks/useSettingsQuery";
 import { haptics, space } from "../../../src/theme";
 import type { BusinessSettings } from "../../../src/types";
-import { Button, IconButton, LoadFailed, Notice, PageSection, Surface, TextField, ThemedText } from "../../../src/ui";
+import { Button, IconButton, LoadFailed, LogoLoader, Notice, PageSection, StaleNotice, Surface, TextField, ThemedText } from "../../../src/ui";
 
 type TextKey = "businessName" | "phone" | "address" | "googleMapsUrl" | "instagramUrl" | "facebookUrl" | "logoUrl";
 
@@ -44,7 +44,8 @@ const sections: { label: string; fields: Field[] }[] = [
 const INTERVAL_STEP = 15;
 
 export default function AdminSettingsScreen() {
-  const { data: settings, isLoading, isLoadingError, refetch } = useSettingsQuery();
+  const settingsQuery = useSettingsQuery();
+  const { data: settings, isLoading, isLoadingError, refetch } = settingsQuery;
   const update = useUpdateSettings();
   const [form, setForm] = useState<Partial<BusinessSettings>>({});
   const [dirty, setDirty] = useState(false);
@@ -100,7 +101,7 @@ export default function AdminSettingsScreen() {
   if (isLoading) {
     return (
       <AdminPage title="פרטי העסק" back="more">
-        <Surface style={{ minHeight: 320 }} accessibilityLabel="טוען הגדרות" />
+        <LogoLoader label="טוען הגדרות" style={{ minHeight: 320 }} />
       </AdminPage>
     );
   }
@@ -116,6 +117,7 @@ export default function AdminSettingsScreen() {
 
   return (
     <AdminPage title="פרטי העסק" back="more">
+      <StaleNotice query={settingsQuery} />
       {sections.map((section) => (
         <PageSection key={section.label} label={section.label}>
           <View style={{ gap: space.lg }}>

@@ -1,12 +1,14 @@
 import { Fragment, useDeferredValue, useMemo, useState } from "react";
-import { Linking, View } from "react-native";
+import { View } from "react-native";
 
 import type { AdminUser } from "../../src/api/users.api";
 import { AdminPage } from "../../src/features/admin/components/AdminPage";
 import { PunchCardSheet, type PunchTarget } from "../../src/features/admin/components/punch-cards";
 import { useUsers } from "../../src/features/admin/hooks";
+import { formatDate } from "../../src/utils/calendar";
 import { radius, space, useTheme } from "../../src/theme";
-import { Badge, Group, GroupRow, GroupSeparator, IconButton, LoadFailed, PageSection, Surface, TextField, ThemedText } from "../../src/ui";
+import { Badge, Group, GroupRow, GroupSeparator, IconButton, LoadFailed, LogoLoader, PageSection, StaleNotice, Surface, TextField, ThemedText } from "../../src/ui";
+import { callPhone } from "../../src/utils/phone";
 
 /** Without a search the list shows the newest customers only; search reaches everyone. */
 const VISIBLE_LIMIT = 40;
@@ -19,7 +21,8 @@ const matches = (user: AdminUser, query: string) =>
   [user.fullName, user.phone, user.email].some((value) => value?.toLowerCase().includes(query));
 
 export default function AdminUsersScreen() {
-  const { data: users = [], isLoading, isLoadingError, refetch } = useUsers();
+  const usersQuery = useUsers();
+  const { data: users = [], isLoading, isLoadingError, refetch } = usersQuery;
   const [search, setSearch] = useState("");
   const [punchTarget, setPunchTarget] = useState<PunchTarget | null>(null);
   const query = useDeferredValue(search.trim().toLowerCase());
@@ -62,9 +65,10 @@ export default function AdminUsersScreen() {
         returnKeyType="search"
         clearButtonMode="while-editing"
       />
+      <StaleNotice query={usersQuery} />
 
       {isLoading ? (
-        <Surface style={{ minHeight: 240 }} accessibilityLabel="טוען לקוחות" />
+        <LogoLoader label="טוען לקוחות" style={{ minHeight: 240 }} />
       ) : isLoadingError ? (
         <LoadFailed what="את הלקוחות" onRetry={() => void refetch()} />
       ) : shown.length === 0 ? (
@@ -112,7 +116,7 @@ function CustomerRow({ user, onOpenCard }: { user: AdminUser; onOpenCard: () => 
           {admin ? <Badge label="מנהל" /> : null}
         </View>
       }
-      subtitle={[user.phone, punchLabel(user.punchCount), `הצטרף ב${joinedFormat.format(new Date(user.createdAt))}`]
+      subtitle={[user.phone, punchLabel(user.punchCount), user.createdAt ? `הצטרף ב${formatDate(joinedFormat, user.createdAt)}` : ""]
         .filter(Boolean)
         .join(" · ")}
       onPress={admin ? undefined : onOpenCard}
@@ -122,7 +126,7 @@ function CustomerRow({ user, onOpenCard }: { user: AdminUser; onOpenCard: () => 
           <IconButton
             symbol="phone.fill"
             label={`התקשר אל ${user.fullName}`}
-            onPress={() => void Linking.openURL(`tel:${user.phone}`)}
+            onPress={() => callPhone(user.phone)}
           />
         ) : undefined
       }

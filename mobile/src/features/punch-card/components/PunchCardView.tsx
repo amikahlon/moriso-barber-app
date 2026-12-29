@@ -5,13 +5,16 @@ import Animated, {
   useReducedMotion,
   useSharedValue,
   withDelay,
+  withSequence,
   withTiming,
 } from "react-native-reanimated";
+import { GestureDetector, useCompetingGestures, usePanGesture, useTapGesture } from "react-native-gesture-handler";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Image } from "expo-image";
 import { SymbolView } from "../../../ui/Symbol";
 
-import { easing, elevation, haptics, radius, space, useTheme } from "../../../theme";
-import { PressableScale, ThemedText } from "../../../ui";
+import { easing, elevation, haptics, pressScale, radius, space, useTheme } from "../../../theme";
+import { ThemedText } from "../../../ui";
 import type { PunchCard } from "../../../types";
 import { cardAccessibilityLabel } from "../model";
 import { PunchSlot } from "./PunchSlot";
@@ -31,6 +34,25 @@ const STAGGER_START_MS = 200;
  */
 const FLIP_TIMING = { duration: 560, easing: easing.inOut } as const;
 const PERSPECTIVE = 1200;
+
+/**
+ * Tilt: drag the card sideways and it leans toward the finger like a real card
+ * held in the hand (up to TILT_DEG on each axis), while a soft light follows the
+ * finger across it. Only a sideways drag starts it, so scrolling the page up and
+ * down still works over the card. Let go and it settles flat, on a timed curve
+ * (lands exactly flat, so the text is crisp again, like the flip).
+ */
+const TILT_DEG = 11;
+const TILT_SETTLE = { duration: 420, easing: easing.out } as const;
+/** The light is white on both themes: it is light, not ink. */
+const GLARE = "255, 255, 255";
+/** Once per install, after the stamps land, the card leans once to show it can be moved. */
+const TILT_HINT_KEY = "punch-card:tilt-hinted";
+
+const clamp = (value: number) => {
+  "worklet";
+  return Math.min(1, Math.max(-1, value));
+};
 
 /** The back of the card, in reading order (also what a screen reader says there). */
 const backCopy = (size: number) => ({
@@ -60,10 +82,22 @@ const backAccessibilityLabel = (card: PunchCard) => {
  * The screen's signature element: everything around it stays quiet.
  * `flippable={false}` shows the front only (the admin's view of a customer's card).
  */
-export function PunchCardView({ card, flippable = true }: { card: PunchCard; flippable?: boolean }) {
+export function PunchCardView({
+  card,
+  flippable = true,
+  freshFrom = null,
+}: {
+  card: PunchCard;
+  flippable?: boolean;
+  /** The first slot punched since the last visit (see useFreshPunches); those land last, harder. */
+  freshFrom?: number | null;
+}) {
   const reducedMotion = useReducedMotion();
   const [flipped, setFlipped] = useState(false);
   const flip = useSharedValue(0);
+  const freshCount = freshFrom === null ? 0 : Math.max(0, card.punches - freshFrom);
+  /** The new stamps wait for the others, then land one by one. */
+  const freshDelay = (index: number) => STAGGER_START_MS + (freshFrom ?? 0) * STAGGER_MS + 380 + (index - (freshFrom ?? 0)) * 260;
 
   // Stagger the stamps only on the first render; later punches land at once.
   // Turned off right after the first commit (in a callback, not during render).
@@ -79,6 +113,116 @@ export function PunchCardView({ card, flippable = true }: { card: PunchCard; fli
     setFlipped(next);
     flip.set(withTiming(next ? 1 : 0, FLIP_TIMING));
   };
+
+  // New punches: a success tap in the hand as the last new stamp lands.
+  const lastFreshDelay = freshCount > 0 ? freshDelay(card.punches - 1) : null;
+  useEffect(() => {
+    if (lastFreshDelay === null) return;
+    const timer = setTimeout(haptics.success, lastFreshDelay + 200);
+    return () => clearTimeout(timer);
+  }, [lastFreshDelay]);
+
+  // Tilt, on the UI thread: -1..1 on each axis, from the finger's place on the card.
+  const tiltX = useSharedValue(0);
+  const tiltY = useSharedValue(0);
+  const light = useSharedValue(0);
+  const pressed = useSharedValue(0);
+  const box = useSharedValue({ width: 0, height: 0 });
+
+  const settle = () => {
+    "worklet";
+    tiltX.set(withTiming(0, TILT_SETTLE));
+    tiltY.set(withTiming(0, TILT_SETTLE));
+    light.set(withTiming(0, { duration: 320 }));
+  };
+
+  const pan = usePanGesture({
+    enabled: flippable && !reducedMotion,
+    activeOffsetX: [-8, 8],
+    failOffsetY: [-14, 14],
+    onActivate: () => {
+      "worklet";
+      light.set(withTiming(1, { duration: 160 }));
+    },
+    onUpdate: (event) => {
+      "worklet";
+      const { width, height } = box.get();
+      if (width === 0 || height === 0) return;
+      tiltX.set(clamp((event.x / width) * 2 - 1));
+      tiltY.set(clamp((event.y / height) * 2 - 1));
+    },
+    onFinalize: () => {
+      "worklet";
+      settle();
+    },
+  });
+
+  const tap = useTapGesture({
+    enabled: flippable,
+    runOnJS: true,
+    onBegin: () => {
+      if (!reducedMotion) pressed.set(withTiming(1, { duration: 120 }));
+    },
+    onActivate: toggle,
+    onFinalize: () => {
+      pressed.set(withTiming(0, { duration: 180 }));
+    },
+  });
+  const gesture = useCompetingGestures(pan, tap);
+
+  // Once per install: a slow lean right, left, and flat, after the stamps landed.
+  useEffect(() => {
+    if (!flippable || reducedMotion) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let cancelled = false;
+    void AsyncStorage.getItem(TILT_HINT_KEY)
+      .catch(() => "1")
+      .then((hinted) => {
+        if (cancelled || hinted) return;
+        void AsyncStorage.setItem(TILT_HINT_KEY, "1").catch(() => undefined);
+        timer = setTimeout(() => {
+          const lean = { duration: 520, easing: easing.inOut } as const;
+          tiltX.set(withSequence(withTiming(0.55, lean), withTiming(-0.45, lean), withTiming(0, TILT_SETTLE)));
+          light.set(withSequence(withTiming(0.7, lean), withTiming(0.7, lean), withTiming(0, TILT_SETTLE)));
+        }, STAGGER_START_MS + card.size * STAGGER_MS + 600);
+      });
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+    // Runs once on mount: the hint is about the card, not about its data.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // At rest the card has no transform at all, so its text is drawn sharp.
+  const tiltStyle = useAnimatedStyle(() => {
+    const x = tiltX.get();
+    const y = tiltY.get();
+    const p = pressed.get();
+    if (x === 0 && y === 0 && p === 0) return { transform: [] };
+    return {
+      transform: [
+        { perspective: PERSPECTIVE },
+        { rotateY: `${x * TILT_DEG}deg` },
+        { rotateX: `${-y * TILT_DEG * 0.8}deg` },
+        { scale: 1 - p * (1 - pressScale) },
+      ],
+    };
+  });
+  // The light sits where the finger is (the hint moves it with the lean).
+  const lightStyle = useAnimatedStyle(() => {
+    const { width, height } = box.get();
+    const size = Math.max(width, height) * 1.3;
+    return {
+      opacity: light.get(),
+      width: size,
+      height: size,
+      transform: [
+        { translateX: ((tiltX.get() + 1) / 2) * width - size / 2 },
+        { translateY: ((tiltY.get() + 1) / 2) * height - size / 2 },
+      ],
+    };
+  });
 
   // At rest the face in view has no 3D transform at all (flat layers render
   // sharp text) and the face behind it is simply hidden.
@@ -101,33 +245,69 @@ export function PunchCardView({ card, flippable = true }: { card: PunchCard; fli
     return (
       <View accessible accessibilityLabel={cardAccessibilityLabel(card)} style={{ width: "100%", aspectRatio: CARD_RATIO }}>
         <CardFace shine={card.isRewardReady && !reducedMotion}>
-          <FrontContent card={card} stagger={stagger} hint={`עוד ${card.remaining} לתספורת חינם`} />
+          <FrontContent card={card} stagger={stagger} hint={`עוד ${card.remaining} לתספורת חינם`} freshFrom={null} freshDelay={freshDelay} />
         </CardFace>
       </View>
     );
   }
 
+  const freshHint = freshCount === 1 ? "ניקוב חדש נוסף" : `${freshCount} ניקובים חדשים`;
+  const label = flipped ? backAccessibilityLabel(card) : cardAccessibilityLabel(card);
+
   return (
-    <PressableScale
-      onPress={toggle}
-      accessibilityLabel={flipped ? backAccessibilityLabel(card) : cardAccessibilityLabel(card)}
-      accessibilityHint={flipped ? "מחזיר את הכרטיסייה" : "מציג איך הכרטיסייה עובדת"}
-      style={{ width: "100%", aspectRatio: CARD_RATIO }}
-    >
-      <Animated.View style={[{ position: "absolute", inset: 0, backfaceVisibility: "hidden" }, frontStyle]}>
-        <CardFace shine={card.isRewardReady && !reducedMotion}>
-          <FrontContent card={card} stagger={stagger} hint="הקש לפרטים" />
-        </CardFace>
-      </Animated.View>
+    <GestureDetector gesture={gesture}>
       <Animated.View
-        pointerEvents="none"
-        style={[{ position: "absolute", inset: 0, backfaceVisibility: "hidden", opacity: 0 }, backStyle]}
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel={freshCount > 0 && !flipped ? `${freshHint}. ${label}` : label}
+        accessibilityHint={flipped ? "מחזיר את הכרטיסייה" : "מציג איך הכרטיסייה עובדת"}
+        accessibilityActions={[{ name: "activate" }]}
+        onAccessibilityAction={(event) => {
+          if (event.nativeEvent.actionName === "activate") toggle();
+        }}
+        onLayout={(event) => box.set({ width: event.nativeEvent.layout.width, height: event.nativeEvent.layout.height })}
+        style={[{ width: "100%", aspectRatio: CARD_RATIO }, tiltStyle]}
       >
-        <CardFace>
-          <BackContent card={card} />
-        </CardFace>
+        <Animated.View style={[{ position: "absolute", inset: 0, backfaceVisibility: "hidden" }, frontStyle]}>
+          <CardFace shine={card.isRewardReady && !reducedMotion}>
+            <FrontContent
+              card={card}
+              stagger={stagger}
+              hint={freshCount > 0 ? freshHint : "הקש לפרטים"}
+              freshFrom={freshFrom}
+              freshDelay={freshDelay}
+            />
+          </CardFace>
+        </Animated.View>
+        <Animated.View
+          pointerEvents="none"
+          style={[{ position: "absolute", inset: 0, backfaceVisibility: "hidden", opacity: 0 }, backStyle]}
+        >
+          <CardFace>
+            <BackContent card={card} />
+          </CardFace>
+        </Animated.View>
+
+        {/* The light that follows the finger, clipped to the card. */}
+        <View
+          pointerEvents="none"
+          style={{ position: "absolute", inset: 0, borderRadius: radius.lg, borderCurve: "continuous", overflow: "hidden" }}
+        >
+          <Animated.View
+            style={[
+              {
+                position: "absolute",
+                top: 0,
+                left: 0,
+                borderRadius: 9999,
+                backgroundImage: `radial-gradient(circle, rgba(${GLARE}, 0.32) 0%, rgba(${GLARE}, 0.1) 35%, rgba(${GLARE}, 0) 65%)`,
+              },
+              lightStyle,
+            ]}
+          />
+        </View>
       </Animated.View>
-    </PressableScale>
+    </GestureDetector>
   );
 }
 
@@ -200,7 +380,19 @@ function Shine({ width }: { width: number }) {
   );
 }
 
-function FrontContent({ card, stagger, hint }: { card: PunchCard; stagger: boolean; hint: string }) {
+function FrontContent({
+  card,
+  stagger,
+  hint,
+  freshFrom,
+  freshDelay,
+}: {
+  card: PunchCard;
+  stagger: boolean;
+  hint: string;
+  freshFrom: number | null;
+  freshDelay: (index: number) => number;
+}) {
   const { colors } = useTheme();
   const slots = Array.from({ length: card.size }, (_, index) => index);
   const rows = [slots.slice(0, SLOTS_PER_ROW), slots.slice(SLOTS_PER_ROW)];
@@ -223,14 +415,18 @@ function FrontContent({ card, stagger, hint }: { card: PunchCard; stagger: boole
       <View style={{ gap: space.md }}>
         {rows.map((row, rowIndex) => (
           <View key={rowIndex} style={{ flexDirection: "row-reverse", justifyContent: "space-between" }}>
-            {row.map((index) => (
-              <PunchSlot
-                key={index}
-                punched={index < card.punches}
-                isReward={index === card.size - 1}
-                delay={stagger ? STAGGER_START_MS + index * STAGGER_MS : 0}
-              />
-            ))}
+            {row.map((index) => {
+              const fresh = freshFrom !== null && index >= freshFrom && index < card.punches;
+              return (
+                <PunchSlot
+                  key={index}
+                  punched={index < card.punches}
+                  isReward={index === card.size - 1}
+                  fresh={fresh}
+                  delay={fresh ? freshDelay(index) : stagger ? STAGGER_START_MS + index * STAGGER_MS : 0}
+                />
+              );
+            })}
           </View>
         ))}
       </View>

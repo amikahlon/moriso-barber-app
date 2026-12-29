@@ -6,16 +6,17 @@
  */
 import { useMemo, useState } from "react";
 import { Linking, Platform, RefreshControl, View, useWindowDimensions } from "react-native";
-import Animated, { useAnimatedScrollHandler, useSharedValue } from "react-native-reanimated";
+import Animated, { LayoutAnimationConfig, useAnimatedScrollHandler, useSharedValue } from "react-native-reanimated";
 import { StatusBar } from "expo-status-bar";
 import { router } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useScreenInsets } from "../../src/hooks/useScreenInsets";
 
 import { haptics, screenPadding, sectionGap, space, useTheme } from "../../src/theme";
-import { Button, LoadFailed, Notice, SectionHeader, Surface, ThemedText } from "../../src/ui";
+import { Button, LoadFailed, Notice, SectionHeader, StaleNotice, Surface, ThemedText } from "../../src/ui";
 import { BRAND_BAR_BOTTOM, BrandBar, ShopBackdrop } from "../../src/features/brand";
 import { useActiveServices, useConfirmCancelBooking } from "../../src/features/booking/hooks";
+import { openNewBooking } from "../../src/features/booking/navigation";
 import { BarberUpdates } from "../../src/features/home/components/BarberUpdates";
 import { GuestHero, HeroPlaceholder, InviteHero, NextBookingHero } from "../../src/features/home/components/NextBookingHero";
 import { ServicesGrid, ShopSection } from "../../src/features/home/components/HomeSections";
@@ -23,11 +24,12 @@ import { useHome, useMyBooking } from "../../src/features/home/hooks";
 import { useQuickBookTimes } from "../../src/features/home/hooks/useQuickBookTimes";
 import { countdownLabel, greetingLine, nearestFreeTimeLine, toHomeMessage } from "../../src/features/home/model";
 import { useCurrentUserQuery } from "../../src/features/auth/hooks";
-import { formatBookingDate, sortBookingsByStart } from "../../src/features/home/utils/bookings";
+import { formatBookingDate } from "../../src/features/home/utils/bookings";
 import { useSettingsQuery } from "../../src/features/settings/hooks";
-import { useAuth } from "../../src/hooks";
+import { useAuth, useIsOnline } from "../../src/hooks";
 import { normalizeDateKey, parseDateKey } from "../../src/utils/calendar";
 import { hasBusinessLocation, openBusinessLocation } from "../../src/utils/maps";
+import { callPhone } from "../../src/utils/phone";
 
 /** How far the glass card reaches down over the photo before the photo melts into the page. */
 const CARD_OVERLAP = 210;
@@ -58,16 +60,17 @@ export default function HomeScreen() {
 
   // Data
   const { isAuthenticated } = useAuth();
+  const online = useIsOnline();
   const { data: user } = useCurrentUserQuery();
   const { alerts } = useHome();
   const myBooking = useMyBooking();
   const servicesQuery = useActiveServices();
   const { data: settings } = useSettingsQuery();
-  const { confirmCancel, cancellingId, failedId: cancelFailedId } = useConfirmCancelBooking();
+  const { confirmCancel, cancellingId, failure: cancelFailure } = useConfirmCancelBooking();
 
   const messages = useMemo(() => alerts.map((alert) => toHomeMessage(alert)), [alerts]);
   const { services } = servicesQuery;
-  const bookings = isAuthenticated ? sortBookingsByStart(myBooking.bookings) : [];
+  const bookings = isAuthenticated ? myBooking.bookings : [];
   const nextBooking = bookings[0] ?? null;
 
   const bookingClosed = settings?.isBookingEnabled === false;
@@ -77,10 +80,10 @@ export default function HomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
 
   // Actions
-  /** The booking tab, with the service tapped here already picked. Guests sign in first. */
+  /** A new booking form, with the service tapped here already picked. Guests sign in first. */
   const openBookingScreen = (serviceId?: string) =>
     isAuthenticated
-      ? router.navigate({ pathname: "/(app)/booking", params: serviceId ? { serviceId } : {} })
+      ? openNewBooking(serviceId)
       : router.replace("/(auth)/login");
   const navigate = settings && hasBusinessLocation(settings) ? () => openBusinessLocation(settings) : undefined;
   const phone = settings?.phone?.trim();
@@ -105,8 +108,11 @@ export default function HomeScreen() {
   const nearestTimes = canBook ? quickTimes.times : [];
   let hero;
   const timesPending = canBook && (servicesQuery.isLoading || quickTimes.isLoading);
-  if (isAuthenticated && (myBooking.isLoading || (!nextBooking && timesPending))) {
-    hero = <HeroPlaceholder />;
+  // Only the bookings hold the card back: with none booked, the invitation shows
+  // at once and its line about the nearest free time follows (a placeholder line
+  // meanwhile), instead of waiting on the services, the open days and the slots.
+  if (isAuthenticated && myBooking.isLoading) {
+    hero = <HeroPlaceholder greeting={greeting} />;
   } else if (nextBooking) {
     hero = (
       <NextBookingHero
@@ -117,8 +123,8 @@ export default function HomeScreen() {
         countdown={countdownLabel(normalizeDateKey(parseDateKey(nextBooking.bookingDate)))}
         moreCount={bookings.length - 1}
         onNavigate={navigate}
-        onCall={phone ? () => void Linking.openURL(`tel:${phone}`) : undefined}
-        onCancel={() => confirmCancel(nextBooking)}
+        onCall={phone ? () => callPhone(phone) : undefined}
+        onCancel={myBooking.cancelState(nextBooking) === "open" ? () => confirmCancel(nextBooking) : undefined}
         cancelling={cancellingId === nextBooking.id}
         onBookAnother={bookingClosed ? undefined : () => openBookingScreen()}
       />
@@ -131,7 +137,15 @@ export default function HomeScreen() {
     hero = (
       <InviteHero
         greeting={greeting}
-        note={nearest ? nearestFreeTimeLine(nearest.date, nearest.time) : "בוחרים שעה ונשמור לך מקום."}
+        note={
+          nearest
+            ? nearestFreeTimeLine(nearest.date, nearest.time)
+            : timesPending
+              ? null
+              : online
+                ? "בוחרים שעה ונשמור לך מקום."
+                : "אין חיבור לאינטרנט. השעות הפנויות יופיעו כשהחיבור יחזור."
+        }
         onBook={() => openBookingScreen()}
       />
     );
@@ -170,8 +184,10 @@ export default function HomeScreen() {
 
         {/* The booking and the barber's notes read as one block. */}
         <View style={{ gap: space.lg }}>
-          {hero}
-          {nextBooking && cancelFailedId === nextBooking.id ? <Notice title="התור לא בוטל" message="משהו השתבש. נסה שוב, או התקשר למספרה." /> : null}
+          {/* Cached data shows at once on the first render; a card that replaces another fades in. */}
+          <LayoutAnimationConfig skipEntering>{hero}</LayoutAnimationConfig>
+          {isAuthenticated ? <StaleNotice query={myBooking.query} /> : null}
+          {nextBooking && cancelFailure?.id === nextBooking.id ? <Notice title="התור לא בוטל" message={cancelFailure.message} /> : null}
           <BarberUpdates messages={messages} />
         </View>
 
@@ -197,9 +213,8 @@ export default function HomeScreen() {
         ) : null}
 
         <ShopSection
-          address={settings?.address?.trim() || undefined}
           onNavigate={navigate}
-          onCall={phone ? () => void Linking.openURL(`tel:${phone}`) : undefined}
+          onCall={phone ? () => callPhone(phone) : undefined}
           onInstagram={instagram ? () => void Linking.openURL(instagram) : undefined}
         />
       </Animated.ScrollView>

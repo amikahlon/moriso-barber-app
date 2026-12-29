@@ -37,7 +37,11 @@ export function DayHoursSheet({
   onClose,
 }: {
   day: CalendarDay | null;
-  bookings: Booking[];
+  /**
+   * The day's bookings, or null while they are not known (still loading, or
+   * the load failed). Unknown is never read as "none": closing the day waits.
+   */
+  bookings: Booking[] | null;
   onClose: () => void;
 }) {
   const actions = useDayActions();
@@ -62,7 +66,8 @@ export function DayHoursSheet({
   if (!day?.openDayId) return <Sheet visible={false} title="" onClose={onClose}>{null}</Sheet>;
   const openDayId = day.openDayId;
   const weekday = WEEKDAYS.find((d) => d.value === day.dayOfWeek)?.label ?? "";
-  const active = bookings.filter(isActive);
+  const bookingsKnown = bookings !== null;
+  const active = (bookings ?? []).filter(isActive);
 
   const saveHours = (hours: HoursRange[], confirm = false) => {
     setFailure(undefined);
@@ -249,14 +254,16 @@ export function DayHoursSheet({
           variant="plain"
           tone="destructive"
           label="סגירת היום"
-          disabled={active.length > 0}
+          disabled={!bookingsKnown || active.length > 0}
           loading={actions.closeDay.isPending}
           onPress={closeDay}
         />
         <ThemedText variant="footnote" tone="muted" align="center">
-          {active.length > 0
-            ? `כדי לסגור את היום, בטל קודם את ${bookingsCount(active.length)} שבו.`
-            : "לקוחות לא יוכלו לקבוע ביום הזה."}
+          {!bookingsKnown
+            ? "אפשר לסגור את היום אחרי שהתורים שלו ייטענו. משוך את המסך לרענון."
+            : active.length > 0
+              ? `כדי לסגור את היום, בטל קודם את ${bookingsCount(active.length)} שבו.`
+              : "לקוחות לא יוכלו לקבוע ביום הזה."}
         </ThemedText>
       </View>
     </Sheet>

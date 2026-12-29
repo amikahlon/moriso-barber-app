@@ -1,5 +1,21 @@
 const HEBREW_LOCALE = "he-IL";
 
+/**
+ * A date through a hoisted Intl formatter, safely: an invalid date (a missing
+ * or malformed value from the server) gives `fallback` instead of throwing.
+ * On Hermes, formatting an invalid Date throws a RangeError, which would take
+ * the whole screen down with it.
+ */
+export const formatDate = (
+  format: Intl.DateTimeFormat,
+  value: Date | string | number | null | undefined,
+  fallback = "",
+) => {
+  if (value === null || value === undefined || value === "") return fallback;
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? fallback : format.format(date);
+};
+
 export const normalizeDateKey = (date: Date) => {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -28,7 +44,7 @@ const monthLabelFormat = new Intl.DateTimeFormat(HEBREW_LOCALE, {
   year: "numeric",
 });
 
-export const getMonthLabel = (date: Date) => monthLabelFormat.format(date);
+export const getMonthLabel = (date: Date) => formatDate(monthLabelFormat, date);
 
 export const createCalendarCells = (monthDate: Date) => {
   const firstDayOfMonth = new Date(

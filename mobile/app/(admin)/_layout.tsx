@@ -6,14 +6,14 @@
  * sign-out; route `more`, a stack).
  */
 import { Redirect } from "expo-router";
-import { NativeTabs } from "expo-router/unstable-native-tabs";
+import { NativeTabs } from "expo-router/native-tabs";
 
 import { LaunchScreen, UserPending } from "../../src/features/launch";
 import { useCurrentUserQuery } from "../../src/features/auth/hooks";
 import { useAuth } from "../../src/hooks";
 import { useTheme } from "../../src/theme";
 
-export const unstable_settings = { initialRouteName: "calendar" };
+export const unstable_settings = { anchor: "calendar" };
 
 export default function AdminLayout() {
   const { isAuthReady, isAuthenticated } = useAuth();

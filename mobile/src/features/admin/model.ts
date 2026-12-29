@@ -4,7 +4,7 @@
  * No React here, so every screen and hook reads the same rules.
  */
 import type { Booking } from "../../types";
-import { normalizeDateKey, parseDateKey } from "../../utils/calendar";
+import { formatDate, normalizeDateKey, parseDateKey } from "../../utils/calendar";
 
 // ─── Who a booking is for ───────────────────────────────────
 
@@ -83,7 +83,7 @@ export function monthRange(month: Date) {
 const longDate = new Intl.DateTimeFormat("he-IL", { weekday: "long", day: "numeric", month: "long" });
 
 /** "יום שלישי, 15 בדצמבר" */
-export const dayTitle = (key: string) => longDate.format(parseDateKey(key));
+export const dayTitle = (key: string) => formatDate(longDate, parseDateKey(key));
 
 /** "היום", "מחר", or the long date. */
 export function relativeDayTitle(key: string) {
@@ -98,6 +98,23 @@ export const bookingsCount = (count: number) => (count === 1 ? "תור אחד" :
 
 /** Minutes since midnight now, rounded up to the next 5: where "from now on" starts today. */
 export const nowMinutes = (now = new Date()) => Math.ceil((now.getHours() * 60 + now.getMinutes()) / 5) * 5;
+
+/**
+ * The instants at which `nowMinutes` moves on during `date`, if it is today:
+ * one minute past each five (10:00 reads 600 until 10:01, then 605), and the
+ * midnight that ends the day. None for any other day, so its view never ticks.
+ * For `useClockAt`: today's "עכשיו" mark, free gaps and done bookings follow
+ * the clock even when no data changes.
+ */
+export function agendaClockMoments(date: string, now = new Date()): number[] {
+  if (date !== normalizeDateKey(now)) return [];
+  const day = parseDateKey(date);
+  const [year, month, dayOfMonth] = [day.getFullYear(), day.getMonth(), day.getDate()];
+  const moments: number[] = [];
+  for (let minute = 1; minute < 24 * 60; minute += 5) moments.push(new Date(year, month, dayOfMonth, 0, minute).getTime());
+  moments.push(new Date(year, month, dayOfMonth + 1).getTime());
+  return moments;
+}
 
 /**
  * The free parts of a day's working hours once bookings and blocks are taken

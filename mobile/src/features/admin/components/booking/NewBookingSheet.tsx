@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { useQuery } from "@tanstack/react-query";
@@ -11,6 +11,7 @@ import { ServicePicker, ServiceSummary } from "../../../booking/components";
 import { toHomeService } from "../../../home/model";
 import { TimeGrid } from "../../../booking/components/TimeGrid";
 import { freeTimes } from "../../../booking/model";
+import { useShopTimeZone } from "../../../settings/hooks";
 import { adminKeys } from "../../constants/queryKeys";
 import { useAdminCreateBooking, useServicesManager } from "../../hooks";
 import { dayTitle, durationLabel, isTime, toMinutes } from "../../model";
@@ -41,6 +42,8 @@ export function NewBookingSheet({ request, onClose }: { request: NewBookingReque
   const servicesManager = useServicesManager();
   const { services } = servicesManager;
   const create = useAdminCreateBooking();
+  /** Set the moment a booking is sent: a fast double tap must not book twice. */
+  const inFlight = useRef(false);
   const active = useMemo(() => services.filter((service) => service.isActive), [services]);
   // The same rows the customer picks from: symbol, name, price (and here the length).
   const choices = useMemo(() => active.map(toHomeService), [active]);
@@ -87,7 +90,11 @@ export function NewBookingSheet({ request, onClose }: { request: NewBookingReque
     enabled: !!date && length > 0,
     staleTime: 0,
   });
-  const times = useMemo(() => (date && slots.data ? freeTimes(date, slots.data) : []), [date, slots.data]);
+  const timeZone = useShopTimeZone();
+  const times = useMemo(
+    () => (date && slots.data ? freeTimes(date, slots.data, new Date(), timeZone) : []),
+    [date, slots.data, timeZone],
+  );
 
   // The tapped gap's time, once the free times for the chosen length are in.
   // Adjusted during render: it follows the loaded times, once.
@@ -118,7 +125,7 @@ export function NewBookingSheet({ request, onClose }: { request: NewBookingReque
   const startTime = manual ? normalizeTime(manualTime) : time;
 
   const submit = () => {
-    if (!date || !service) return;
+    if (!date || !service || inFlight.current) return;
     const nextErrors: typeof errors = {};
     if (bookingFor.kind === "customer" && !bookingFor.customer) nextErrors.who = "בחר לקוח מהרשימה, או עבור ללקוח מזדמן.";
     if (bookingFor.kind === "guest" && bookingFor.name.trim().length < 2) nextErrors.who = "כתוב את שם הלקוח.";
@@ -143,7 +150,11 @@ export function NewBookingSheet({ request, onClose }: { request: NewBookingReque
         : { ...base, guestName: bookingFor.name.trim(), guestPhone: bookingFor.phone.trim() || undefined };
 
     haptics.confirm();
+    inFlight.current = true;
     create.mutate(dto, {
+      onSettled: () => {
+        inFlight.current = false;
+      },
       onSuccess: () => {
         haptics.success();
         onClose();

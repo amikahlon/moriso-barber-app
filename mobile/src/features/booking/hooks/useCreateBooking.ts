@@ -10,8 +10,12 @@ export const useCreateBooking = () => {
   return useMutation({
     mutationFn: (dto: CreateBookingDto) => bookingsApi.create(dto),
     onSuccess: () => {
+      // "all": also while home and my bookings are out of view (their queries
+      // are unsubscribed then), so the new booking is already there when the
+      // customer goes back, instead of the old card swapping in front of them.
       void queryClient.invalidateQueries({
         queryKey: homeQueryKeys.myBooking,
+        refetchType: "all",
       });
       void queryClient.invalidateQueries({
         queryKey: bookingQueryKeys.openDays,

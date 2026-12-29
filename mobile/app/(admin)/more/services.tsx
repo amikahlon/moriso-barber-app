@@ -7,7 +7,7 @@ import { ServiceSheet, type ServiceDraft } from "../../../src/features/admin/com
 import { useServicesManager } from "../../../src/features/admin/hooks";
 import { haptics, useTheme } from "../../../src/theme";
 import type { Service } from "../../../src/types";
-import { Button, Group, GroupRow, GroupSeparator, LoadFailed, Notice, PageSection, Surface, ThemedText } from "../../../src/ui";
+import { Button, Group, GroupRow, GroupSeparator, LoadFailed, LogoLoader, Notice, PageSection, StaleNotice, Surface, ThemedText } from "../../../src/ui";
 
 /** "₪80 · 30 דק׳", plus "מוסתר" for a service customers don't see. */
 const serviceLine = (service: Service) =>
@@ -15,7 +15,7 @@ const serviceLine = (service: Service) =>
 
 export default function AdminServicesScreen() {
   const { colors } = useTheme();
-  const { services, isLoading, isLoadingError, refetch, createService, updateService, deleteService } = useServicesManager();
+  const { services, isLoading, isLoadingError, refetch, createService, updateService, deleteService, query } = useServicesManager();
   const [editing, setEditing] = useState<Service | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [deleteFailed, setDeleteFailed] = useState(false);
@@ -56,11 +56,12 @@ export default function AdminServicesScreen() {
 
   return (
     <AdminPage title="שירותים" back="more">
+      <StaleNotice query={query} />
       {deleteFailed ? <Notice title="המחיקה לא עברה" message="ייתכן שיש לשירות תורים עתידיים. נסה שוב מאוחר יותר." /> : null}
 
       <PageSection label="מה שהלקוחות רואים, לפי הסדר">
         {isLoading ? (
-          <Surface style={{ minHeight: 168 }} accessibilityLabel="טוען שירותים" />
+          <LogoLoader label="טוען שירותים" style={{ minHeight: 200 }} />
         ) : isLoadingError ? (
           <LoadFailed what="את השירותים" onRetry={() => void refetch()} />
         ) : sorted.length === 0 ? (

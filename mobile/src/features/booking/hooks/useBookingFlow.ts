@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useQueryClient } from "@tanstack/react-query";
 
-import { isNetworkError } from "../../../api";
+import { httpStatusOf, isNetworkError } from "../../../api";
 import { haptics } from "../../../theme";
-import { bookingErrorMessage, isPastTime, type HomeService } from "../../home/model";
+import { bookingErrorMessage, isPastTime, isTimeTaken, type HomeService } from "../../home/model";
+import { useShopTimeZone } from "../../settings/hooks";
 import { freeTimes, fullDateLabel, toDayOption, type DayOption } from "../model";
 import { useActiveServices } from "./useActiveServices";
 import { useAvailableSlots } from "./useAvailableSlots";
@@ -18,8 +19,6 @@ import { normalizeDateKey, parseDateKey } from "../../../utils/calendar";
 const UNCONFIRMED_MESSAGE = "החיבור נקטע ולא קיבלנו אישור. בדוק במסך התורים שלי לפני שתנסה שוב.";
 /** No answer, but the server's list says it was not saved. */
 const NOT_SAVED_MESSAGE = "התור לא נקבע. נסה שוב.";
-
-const statusOf = (error: unknown) => (error as { response?: { status?: number } }).response?.status;
 
 /** What the confirmation shows once the booking is made. */
 export interface ConfirmedBooking {
@@ -54,6 +53,7 @@ export function useBookingFlow() {
   const createBooking = useCreateBooking();
   const checkOwnBooking = useOwnBookingCheck();
   const queryClient = useQueryClient();
+  const timeZone = useShopTimeZone();
 
   const [serviceId, setServiceId] = useState<string>();
   const [pickedDate, setPickedDate] = useState<string>();
@@ -65,6 +65,11 @@ export function useBookingFlow() {
   /** Asking the server whether an unanswered request went through. */
   const [verifying, setVerifying] = useState(false);
   const submitting = createBooking.isPending || verifying;
+  /**
+   * Set the moment a booking starts. State alone would let a fast double tap
+   * through: both taps run before React re-renders with isPending.
+   */
+  const inFlight = useRef(false);
 
   const service = servicesQuery.services.find((s) => s.id === serviceId);
 
@@ -77,7 +82,7 @@ export function useBookingFlow() {
     date: todayOpen ? todayKey : null,
     durationMinutes: service?.durationMinutes ?? null,
   });
-  const todayFull = todayQuery.data ? freeTimes(todayKey, todayQuery.data).length === 0 : false;
+  const todayFull = todayQuery.data ? freeTimes(todayKey, todayQuery.data, new Date(), timeZone).length === 0 : false;
   // Kept while it is the picked day, so a time lost there is explained in
   // place ("taken", "the day is full, next day") rather than vanishing.
   const hideToday = todayFull && pickedDate !== todayKey;
@@ -93,12 +98,12 @@ export function useBookingFlow() {
 
   const slotsQuery = useAvailableSlots({ date: date ?? null, durationMinutes: service?.durationMinutes ?? null });
   const times = useMemo(
-    () => (date && slotsQuery.data ? freeTimes(date, slotsQuery.data) : []),
-    [date, slotsQuery.data],
+    () => (date && slotsQuery.data ? freeTimes(date, slotsQuery.data, new Date(), timeZone) : []),
+    [date, slotsQuery.data, timeZone],
   );
 
   const loseTime = (gone: string, day: string) => {
-    setLost({ time: gone, reason: isPastTime(day, gone) ? "past" : "taken" });
+    setLost({ time: gone, reason: isPastTime(day, gone, new Date(), timeZone) ? "past" : "taken" });
     setTime(undefined);
     setError(null);
   };
@@ -144,12 +149,13 @@ export function useBookingFlow() {
   };
 
   const submit = async () => {
-    if (!service || !date || !time || submitting) return;
-    if (isPastTime(date, time)) {
+    if (!service || !date || !time || submitting || inFlight.current) return;
+    if (isPastTime(date, time, new Date(), timeZone)) {
       loseTime(time, date);
       void slotsQuery.refetch();
       return;
     }
+    inFlight.current = true;
 
     haptics.confirm();
     setError(null);
@@ -163,8 +169,8 @@ export function useBookingFlow() {
       await createBooking.mutateAsync({ serviceId: service.id, date, startTime: time, notes: notes.trim() || undefined });
       succeed();
     } catch (caught) {
-      const status = statusOf(caught);
-      const noAnswer = isNetworkError(caught) || (caught as Error).message === "BOOKING_RESPONSE_INVALID";
+      const status = httpStatusOf(caught);
+      const noAnswer = isNetworkError(caught) || (caught as Error | null)?.message === "BOOKING_RESPONSE_INVALID";
       // The request may have gone through (or a 409 may be our own earlier
       // try): ask the server before telling the customer it failed.
       let own: OwnBookingCheck = "missing";
@@ -182,13 +188,18 @@ export function useBookingFlow() {
         succeed();
         return;
       }
-      if (status === 409) {
+      // A taken time is cleared so a fresh one can be picked. The customer's
+      // booking limit is a 409 too, but another time would fail the same way:
+      // it keeps the time and says why, in the server's words.
+      if (isTimeTaken(caught)) {
         loseTime(time, date);
       } else {
         haptics.error();
         setError(!noAnswer ? bookingErrorMessage(caught) : own === "unknown" ? UNCONFIRMED_MESSAGE : NOT_SAVED_MESSAGE);
       }
       void slotsQuery.refetch();
+    } finally {
+      inFlight.current = false;
     }
   };
 

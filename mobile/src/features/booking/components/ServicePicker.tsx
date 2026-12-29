@@ -1,11 +1,8 @@
 import { View } from "react-native";
 import { SymbolView } from "../../../ui/Symbol";
 import { haptics, space, useTheme } from "../../../theme";
-import { Group, GroupRow, GroupSeparator, InlineMessage, Surface, ThemedText } from "../../../ui";
+import { Group, GroupRow, GroupSeparator, LoadError, LogoLoader, Surface, ThemedText } from "../../../ui";
 import type { HomeService } from "../../home/model";
-
-/** About three rows, so the page does not jump when the list arrives. */
-const LOADING_HEIGHT = 168;
 
 interface ServicePickerProps {
   services: HomeService[];
@@ -28,15 +25,13 @@ export function ServicePicker({ services, selectedId, onSelect, isLoading, isErr
   if (isError) {
     return (
       <Surface>
-        <InlineMessage text="לא הצלחנו לטעון את השירותים." action="נסה שוב" onAction={onRetry} />
+        <LoadError what="את השירותים" onRetry={onRetry} />
       </Surface>
     );
   }
   if (isLoading) {
     return (
-      <View accessible accessibilityLabel="טוען שירותים">
-        <Surface style={{ height: LOADING_HEIGHT }} />
-      </View>
+      <LogoLoader label="טוען שירותים" style={{ minHeight: 168 }} />
     );
   }
 

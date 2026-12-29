@@ -47,7 +47,6 @@ export function ServicesGrid({ services, onPick }: { services: HomeService[]; on
 }
 
 interface ShopSectionProps {
-  address?: string;
   /** Each action is left out when the shop has no data for it. */
   onNavigate?: () => void;
   onCall?: () => void;
@@ -55,47 +54,29 @@ interface ShopSectionProps {
 }
 
 /**
- * The shop closing the page: the ways to reach it, then the address. Instagram
+ * The shop closing the page: the ways to reach it (navigate, call, Instagram);
+ * no address line, the navigate tile already opens maps (user request). Instagram
  * has no SF Symbol, so its tile carries the brand glyph (Ionicons), the one
  * deliberate exception to the icon family.
  */
-export function ShopSection({ address, onNavigate, onCall, onInstagram }: ShopSectionProps) {
+export function ShopSection({ onNavigate, onCall, onInstagram }: ShopSectionProps) {
   const { colors } = useTheme();
-  if (!address && !onNavigate && !onCall && !onInstagram) return null;
+  if (!onNavigate && !onCall && !onInstagram) return null;
 
   return (
     // No section title: the page's section gap alone sets it apart from the services.
-    <View style={{ gap: space.md }}>
-      {onNavigate || onCall || onInstagram ? (
-        <View style={{ flexDirection: "row-reverse", gap: space.sm }}>
-          {onNavigate ? <ActionTile label="ניווט" icon="location.fill" accessibilityRole="link" onPress={onNavigate} /> : null}
-          {onCall ? <ActionTile label="חיוג" icon="phone.fill" accessibilityRole="link" onPress={onCall} /> : null}
-          {onInstagram ? (
-            <ActionTile
-              label="אינסטגרם"
-              icon={<Ionicons name="logo-instagram" color={colors.accent} size={21} />}
-              accessibilityRole="link"
-              onPress={onInstagram}
-            />
-          ) : null}
-        </View>
-      ) : null}
-
-      {address ? (
-        <Group>
-          <GroupRow
-            leading={<SymbolView name="mappin.and.ellipse" tintColor={colors.accent} size={18} />}
-            title={
-              <ThemedText variant="body" selectable numberOfLines={2}>
-                {address}
-              </ThemedText>
-            }
-            onPress={onNavigate}
-            accessibilityLabel={`כתובת: ${address}`}
-            accessibilityHint={onNavigate ? "פתיחה במפות" : undefined}
-          />
-        </Group>
+    <View style={{ flexDirection: "row-reverse", gap: space.sm }}>
+      {onNavigate ? <ActionTile label="ניווט" icon="location.fill" accessibilityRole="link" onPress={onNavigate} /> : null}
+      {onCall ? <ActionTile label="חיוג" icon="phone.fill" accessibilityRole="link" onPress={onCall} /> : null}
+      {onInstagram ? (
+        <ActionTile
+          label="אינסטגרם"
+          icon={<Ionicons name="logo-instagram" color={colors.accent} size={21} />}
+          accessibilityRole="link"
+          onPress={onInstagram}
+        />
       ) : null}
     </View>
   );
 }
+

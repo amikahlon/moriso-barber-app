@@ -15,7 +15,7 @@ import { useCurrentUserQuery } from "../../../src/features/auth/hooks";
 import { useSettingsQuery } from "../../../src/features/settings/hooks/useSettingsQuery";
 import { useAuth } from "../../../src/hooks";
 import { haptics, radius, space, useTheme } from "../../../src/theme";
-import { Group, GroupRow, GroupSeparator, PageSection, ThemedText, Toggle } from "../../../src/ui";
+import { Group, GroupRow, GroupSeparator, PageSection, StaleNotice, ThemedText, Toggle } from "../../../src/ui";
 
 const LOGO = require("../../../assets/new/new-logo-app.png");
 
@@ -60,6 +60,8 @@ export default function AdminMoreScreen() {
 
   return (
     <AdminPage title="הגדרות">
+      {/* The booking switch below shows the shop's state: say so if it may be out of date. */}
+      <StaleNotice query={settings} />
       <View style={{ alignItems: "center", gap: space.lg, paddingVertical: space.sm }}>
         <Image
           source={LOGO}

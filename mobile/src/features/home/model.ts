@@ -1,7 +1,9 @@
 import type { SFSymbol } from "expo-symbols";
 import type { Alert, Service } from "../../types";
-import { normalizeDateKey, parseDateKey } from "../../utils/calendar";
-import { isNetworkError } from "../../api/errors";
+import { formatDate, parseDateKey } from "../../utils/calendar";
+import { httpStatusOf, isBookingLimitError, isNetworkError, serverErrorMessage } from "../../api/errors";
+import { DEFAULT_TIME_ZONE } from "../../utils/timezone";
+import { bookingInstant } from "./utils/bookings";
 
 /**
  * The home screen's view models: server data already formatted for display,
@@ -118,7 +120,7 @@ export function dayLabel(dateKey: string, now = new Date()) {
   const days = daysFromToday(dateKey, now);
   if (days === 0) return "היום";
   if (days === 1) return "מחר";
-  return weekdayFormat.format(parseDateKey(dateKey)).replace(/^יום\s+/, "");
+  return formatDate(weekdayFormat, parseDateKey(dateKey)).replace(/^יום\s+/, "");
 }
 
 const dayMonthFormat = new Intl.DateTimeFormat("he-IL", { day: "numeric", month: "long" });
@@ -132,34 +134,42 @@ const dayMonthFormat = new Intl.DateTimeFormat("he-IL", { day: "numeric", month:
 export function nearestFreeTimeLine(dateKey: string, time: string, now = new Date()) {
   const days = daysFromToday(dateKey, now);
   const date = parseDateKey(dateKey);
-  const weekday = weekdayFormat.format(date).replace(/^יום\s+/, "");
+  const weekday = formatDate(weekdayFormat, date).replace(/^יום\s+/, "");
   if (days <= 0) return `יש מקום פנוי היום ב-${time}.`;
   if (days === 1) return `יש מקום פנוי מחר ב-${time}.`;
   if (days === 2) return `יש מקום פנוי מחרתיים ב-${time}.`;
   if (days < 7) return `יש מקום פנוי ביום ${weekday} הקרוב ב-${time}.`;
-  return `התור הפנוי הקרוב: יום ${weekday}, ${dayMonthFormat.format(date)}, ב-${time}.`;
+  return `התור הפנוי הקרוב: יום ${weekday}, ${formatDate(dayMonthFormat, date)}, ב-${time}.`;
 }
 
-/** True when a time today has already started (the slots list can lag the clock). */
-export function isPastTime(dateKey: string, time: string, now = new Date()) {
-  if (dateKey !== normalizeDateKey(now)) return false;
-  const [hours = 0, minutes = 0] = time.split(":").map(Number);
-  return hours * 60 + minutes <= now.getHours() * 60 + now.getMinutes();
+/**
+ * True when a start time has already come, in the shop's time zone (the
+ * server's clock for slots), whatever zone the phone is in. The slots list can
+ * lag the clock, so the screens drop these themselves.
+ */
+export function isPastTime(dateKey: string, time: string, now = new Date(), timeZone = DEFAULT_TIME_ZONE) {
+  const startsAt = bookingInstant(dateKey, time, timeZone);
+  return startsAt !== null && startsAt <= now.getTime();
 }
 
-/** The server's message when it sent one, else a plain fallback. 409 means the time was just taken. */
+const TAKEN_MESSAGE = "השעה נתפסה הרגע. בחר שעה אחרת.";
+
+/**
+ * A 409 that means this time was taken (or passed) just now, so the screen
+ * clears it and offers the fresh times. Not the customer's booking limit,
+ * which another time would not solve.
+ */
+export const isTimeTaken = (error: unknown) => httpStatusOf(error) === 409 && !isBookingLimitError(error);
+
+/** Why a booking failed, in the customer's words: the server's message when it sent one, else a plain fallback. */
 export function bookingErrorMessage(error: unknown) {
-  const maybe = error as { message?: unknown; response?: { status?: number; data?: { message?: unknown } } };
   // The server saved it but its reply did not parse (bookingsApi.create): say so, or the customer books twice.
-  if (maybe.message === "BOOKING_RESPONSE_INVALID") {
+  if ((error as { message?: unknown } | null)?.message === "BOOKING_RESPONSE_INVALID") {
     return "התור כנראה נשמר, אבל לא קיבלנו אישור. בדוק במסך התורים שלי לפני שתנסה שוב.";
   }
-  if (maybe.response?.status === 409) return "השעה נתפסה הרגע. בחר שעה אחרת.";
+  if (isTimeTaken(error)) return TAKEN_MESSAGE;
   if (isNetworkError(error)) return "אין חיבור לשרת. בדוק את החיבור לאינטרנט ונסה שוב.";
-  const message = maybe.response?.data?.message;
-  if (typeof message === "string" && message.trim()) return message;
-  if (Array.isArray(message)) return message.filter(Boolean).join("\n");
-  return "לא הצלחנו לקבוע את התור. נסה שוב.";
+  return serverErrorMessage(error, "לא הצלחנו לקבוע את התור. נסה שוב.");
 }
 
 /** "בוקר טוב" 05-12, "צהריים טובים" 12-17, "ערב טוב" 17-21, "לילה טוב" otherwise. */

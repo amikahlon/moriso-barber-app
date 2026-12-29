@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
-import { haptics, radius, space, useTheme } from "../../../theme";
-import { IconButton, InlineMessage, ThemedText } from "../../../ui";
+import Animated, { FadeIn } from "react-native-reanimated";
+import { easing, haptics, radius, space, useTheme } from "../../../theme";
+import { IconButton, InlineMessage, LoadError, Skeleton, SkeletonBlock, ThemedText } from "../../../ui";
 import { createCalendarRows, getMonthKey, getMonthLabel, normalizeDateKey, parseDateKey } from "../../../utils/calendar";
 import { fullDateLabel, type DayOption } from "../model";
 
@@ -13,6 +14,18 @@ const CELL = { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, alignItems
 const DAY_SIZE = 42;
 /** The "היום" tag hangs this far below today's tile (the rows leave room for it). */
 const TAG_DROP = 7;
+/** Most months span five weeks: the loading calendar has five rows. */
+const PLACEHOLDER_WEEKS = 5;
+/** The days arrive as one quiet fade (opacity only; Reanimated follows Reduce Motion). */
+const CALENDAR_ENTERING = FadeIn.duration(220).easing(easing.out);
+/**
+ * How faint a day you cannot book is. Past days are the faintest: there and
+ * readable, so the month keeps its shape, but out of the way (the Apple
+ * Calendar and Calendly idiom: no strike, no shape, just light). A closed
+ * day still to come is a step darker, so "closed" and "gone" read apart.
+ */
+const PAST_OPACITY = 0.22;
+const CLOSED_OPACITY = 0.5;
 
 interface DayCalendarProps {
   days: DayOption[];
@@ -27,8 +40,8 @@ interface DayCalendarProps {
  * The open days on a month calendar, Sunday on the right, in the booking-tool
  * convention (Cal.com, Calendly): a day you can book is a filled tile with a bold
  * number, the picked day a solid coffee tile, a day you cannot book (closed or
- * past) only a gray number with no shape, a past day fainter and crossed by one
- * diagonal stroke. Today has a coffee ring, a coffee number and a small "היום" tag
+ * past) only a gray number with no shape, a past day fainter still (no strike
+ * line: light alone says it is gone). Today has a coffee ring, a coffee number and a small "היום" tag
  * hanging off its lower edge: clear at a glance, and a different kind of mark from
  * the picked day's solid fill.
  * The arrows only reach months that have an open day.
@@ -62,10 +75,8 @@ export function DayCalendar({ days, selected, onSelect, isLoading, isError, onRe
     }
   }
 
-  if (isLoading) {
-    return <View accessible accessibilityLabel="טוען ימים פתוחים" style={{ height: 300 }} />;
-  }
-  if (isError) return <InlineMessage text="לא הצלחנו לטעון את הימים." action="נסה שוב" onAction={onRetry} />;
+  if (isLoading) return <CalendarPlaceholder />;
+  if (isError) return <LoadError what="את הימים הפנויים" onRetry={onRetry} />;
   if (months.length === 0) return <InlineMessage text="אין כרגע ימים פתוחים לקביעת תור." />;
 
   const month = months[Math.min(monthIndex, months.length - 1)];
@@ -73,7 +84,7 @@ export function DayCalendar({ days, selected, onSelect, isLoading, isError, onRe
   const rows = createCalendarRows(month);
 
   return (
-    <View style={{ gap: space.md }}>
+    <Animated.View entering={CALENDAR_ENTERING} style={{ gap: space.md }}>
       <View style={{ flexDirection: "row-reverse", alignItems: "center" }}>
         <ThemedText variant="headline" style={{ flex: 1 }}>
           {getMonthLabel(month)}
@@ -96,15 +107,7 @@ export function DayCalendar({ days, selected, onSelect, isLoading, isError, onRe
         ) : null}
       </View>
 
-      <View style={{ flexDirection: "row-reverse" }}>
-        {WEEKDAY_INITIALS.map((initial) => (
-          <View key={initial} style={CELL}>
-            <ThemedText variant="caption" tone="muted" chrome align="center">
-              {initial}
-            </ThemedText>
-          </View>
-        ))}
-      </View>
+      <WeekdayRow />
 
       <View accessibilityRole="radiogroup" style={{ gap: space.md }}>
         {rows.map((row, rowIndex) => (
@@ -152,25 +155,11 @@ export function DayCalendar({ days, selected, onSelect, isLoading, isError, onRe
                       style={{
                         fontWeight: open || today ? "700" : "400",
                         fontVariant: ["tabular-nums"],
-                        opacity: open || today ? 1 : past ? 0.3 : 0.5,
+                        opacity: open || today ? 1 : past ? PAST_OPACITY : CLOSED_OPACITY,
                       }}
                     >
                       {date.getDate()}
                     </ThemedText>
-                    {past ? (
-                      // A diagonal stroke: gone, not just closed.
-                      <View
-                        style={{
-                          position: "absolute",
-                          width: DAY_SIZE * 0.62,
-                          height: 1.5,
-                          borderRadius: 1,
-                          backgroundColor: colors.textMuted,
-                          opacity: 0.55,
-                          transform: [{ rotate: "-45deg" }],
-                        }}
-                      />
-                    ) : null}
                     {today ? (
                       // A small tag hanging off the tile's lower edge: unmistakably today,
                       // and different in kind from the picked day's solid fill.
@@ -202,6 +191,51 @@ export function DayCalendar({ days, selected, onSelect, isLoading, isError, onRe
           </View>
         ))}
       </View>
+    </Animated.View>
+  );
+}
+
+/** The weekday initials over the columns (also shown, as is, while the days load). */
+function WeekdayRow() {
+  return (
+    <View style={{ flexDirection: "row-reverse" }}>
+      {WEEKDAY_INITIALS.map((initial) => (
+        <View key={initial} style={CELL}>
+          <ThemedText variant="caption" tone="muted" chrome align="center">
+            {initial}
+          </ThemedText>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/**
+ * Loading: the calendar's own frame. The weekday initials are known, so they
+ * show as they are; the month name and the days are soft breathing blocks on
+ * the real columns and rows, the same size as the day tiles, so the real
+ * calendar lands in place.
+ */
+function CalendarPlaceholder() {
+  return (
+    <View style={{ gap: space.md }}>
+      <View style={{ flexDirection: "row-reverse", alignItems: "center", minHeight: 44 }}>
+        <Skeleton label="טוען ימים פתוחים">
+          <SkeletonBlock width={96} height={16} />
+        </Skeleton>
+      </View>
+      <WeekdayRow />
+      <Skeleton style={{ gap: space.md }}>
+        {Array.from({ length: PLACEHOLDER_WEEKS }, (_, week) => (
+          <View key={week} style={{ flexDirection: "row-reverse" }}>
+            {Array.from({ length: WEEKDAY_INITIALS.length }, (_, day) => (
+              <View key={day} style={CELL}>
+                <SkeletonBlock width={DAY_SIZE} height={DAY_SIZE} radius={radius.sm} />
+              </View>
+            ))}
+          </View>
+        ))}
+      </Skeleton>
     </View>
   );
 }

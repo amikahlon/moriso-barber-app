@@ -7,12 +7,12 @@ import { useAlertsManager } from "../../../src/features/admin/hooks";
 import { relativeAge } from "../../../src/features/home/model";
 import { haptics } from "../../../src/theme";
 import type { Alert } from "../../../src/types";
-import { Button, Group, GroupRow, GroupSeparator, LoadFailed, Notice, PageSection, Surface, ThemedText, Toggle } from "../../../src/ui";
+import { Button, Group, GroupRow, GroupSeparator, LoadFailed, LogoLoader, Notice, PageSection, StaleNotice, Surface, ThemedText, Toggle } from "../../../src/ui";
 
 const newestFirst = (a: Alert, b: Alert) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
 
 export default function AdminAlertsScreen() {
-  const { alerts, isLoading, isLoadingError, refetch, createAlert, updateAlert, deleteAlert } = useAlertsManager();
+  const { alerts, isLoading, isLoadingError, refetch, createAlert, updateAlert, deleteAlert, query } = useAlertsManager();
   const [editing, setEditing] = useState<Alert | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [failed, setFailed] = useState<string>();
@@ -88,10 +88,11 @@ export default function AdminAlertsScreen() {
 
   return (
     <AdminPage title="הודעות ללקוחות" back="more">
+      <StaleNotice query={query} />
       {failed ? <Notice title="משהו לא עבר" message={failed} /> : null}
 
       {isLoading ? (
-        <Surface style={{ minHeight: 140 }} accessibilityLabel="טוען הודעות" />
+        <LogoLoader label="טוען הודעות" style={{ minHeight: 160 }} />
       ) : isLoadingError ? (
         <LoadFailed what="את ההודעות" onRetry={() => void refetch()} />
       ) : alerts.length === 0 ? (

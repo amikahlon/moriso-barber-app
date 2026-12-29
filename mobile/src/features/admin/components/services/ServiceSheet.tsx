@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { View } from "react-native";
 
 import { haptics, space } from "../../../../theme";
@@ -56,7 +56,11 @@ export function ServiceSheet({ visible, service, onClose, onSave, onDelete, savi
     }
   }
 
+  /** Set the moment a save is sent: a fast double tap must not save twice. */
+  const inFlight = useRef(false);
+
   const submit = async () => {
+    if (inFlight.current) return;
     const next: Errors = {};
     const priceValue = positive(price);
     const durationValue = positive(duration);
@@ -70,6 +74,7 @@ export function ServiceSheet({ visible, service, onClose, onSave, onDelete, savi
     }
 
     setSaveFailed(false);
+    inFlight.current = true;
     try {
       await onSave({
         name: name.trim(),
@@ -82,6 +87,8 @@ export function ServiceSheet({ visible, service, onClose, onSave, onDelete, savi
     } catch {
       haptics.error();
       setSaveFailed(true);
+    } finally {
+      inFlight.current = false;
     }
   };
 

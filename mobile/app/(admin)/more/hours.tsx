@@ -9,18 +9,19 @@ import { AdminPage } from "../../../src/features/admin/components/AdminPage";
 import { WEEKDAYS, WeekdaySheet, byStart, rangeLabel } from "../../../src/features/admin/components/hours";
 import { useDefaultHours } from "../../../src/features/admin/hooks";
 import { useTheme } from "../../../src/theme";
-import { Group, GroupRow, GroupSeparator, LoadFailed, PageSection, Surface } from "../../../src/ui";
+import { Group, GroupRow, GroupSeparator, LoadFailed, LogoLoader, PageSection, StaleNotice } from "../../../src/ui";
 
 export default function AdminWeeklyHoursScreen() {
   const { colors } = useTheme();
-  const { defaultHours, isLoading, isLoadingError, refetch } = useDefaultHours();
+  const { defaultHours, isLoading, isLoadingError, refetch, query } = useDefaultHours();
   const [weekday, setWeekday] = useState<number | null>(null);
 
   return (
     <AdminPage title="שעות קבועות" back="more">
+      <StaleNotice query={query} />
       <PageSection label="יום שנפתח עובד לפי השעות של היום שלו בשבוע, אלא אם קבעת לו שעות אחרות.">
         {isLoading ? (
-          <Surface style={{ minHeight: 320 }} accessibilityLabel="טוען שעות קבועות" />
+          <LogoLoader label="טוען שעות קבועות" style={{ minHeight: 320 }} />
         ) : isLoadingError ? (
           <LoadFailed what="את השעות הקבועות" onRetry={() => void refetch()} />
         ) : (

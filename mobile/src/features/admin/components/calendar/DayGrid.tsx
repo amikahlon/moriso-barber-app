@@ -4,7 +4,7 @@ import type { CalendarDay } from "../../../../api/schedule.api";
 import { radius, space, useTheme } from "../../../../theme";
 import type { Booking } from "../../../../types";
 import { Surface, ThemedText } from "../../../../ui";
-import { customerName, fromMinutes, nowMinutes, todayKey, toMinutes } from "../../model";
+import { customerName, fromMinutes, todayKey, toMinutes } from "../../model";
 
 /** Height of one hour: a 30-minute haircut is a comfortable 48pt block. */
 const HOUR = 96;
@@ -25,6 +25,8 @@ interface DayGridProps {
   date: string;
   day: CalendarDay;
   bookings: Booking[];
+  /** Minutes since midnight now (`nowMinutes`), from DayAgenda's clock, so the "now" line moves with it. */
+  now: number;
   onOpenBooking: (booking: Booking) => void;
   onBook: (time: string) => void;
 }
@@ -39,7 +41,7 @@ const endOf = (range: Range) => toMinutes(range.endTime || range.startTime);
  * red "now" line on today. Tapping a booking opens it; tapping free working
  * time books at that quarter hour.
  */
-export function DayGrid({ date, day, bookings, onOpenBooking, onBook }: DayGridProps) {
+export function DayGrid({ date, day, bookings, now, onOpenBooking, onBook }: DayGridProps) {
   const { colors } = useTheme();
 
   const all: Range[] = [...day.workingHours, ...bookings, ...day.blockedTimes];
@@ -48,7 +50,6 @@ export function DayGrid({ date, day, bookings, onOpenBooking, onBook }: DayGridP
   const today = todayKey();
   const isPast = date < today;
   const isToday = date === today;
-  const now = nowMinutes();
 
   const start = Math.floor(Math.min(...all.map((r) => toMinutes(r.startTime))) / 60) * 60;
   const end = Math.ceil(Math.max(...all.map(endOf)) / 60) * 60;

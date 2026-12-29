@@ -7,6 +7,7 @@ import type { TimeSlot } from "../../../types";
 import { normalizeDateKey, parseDateKey } from "../../../utils/calendar";
 import { bookingQueryKeys } from "../../booking/constants/queryKeys";
 import { useOpenDays } from "../../booking/hooks";
+import { useShopTimeZone } from "../../settings/hooks";
 import { dayLabel, isPastTime, type FreeTime } from "../model";
 
 /** Open days scanned for the home strip; the full booking screen has the rest. */
@@ -34,6 +35,7 @@ const combineSlots = (results: UseQueryResult<TimeSlot[]>[]) => ({
  */
 export function useQuickBookTimes(durationMinutes: number | null, { enabled = true }: { enabled?: boolean } = {}) {
   const isFocused = useIsFocused();
+  const timeZone = useShopTimeZone();
   const openDays = useOpenDays({ enabled });
   const dates = useMemo(
     () =>
@@ -61,12 +63,12 @@ export function useQuickBookTimes(durationMinutes: number | null, { enabled = tr
     dates.forEach((date, i) => {
       for (const slot of slots.data[i] ?? []) {
         const time = slot.startTime.slice(0, 5);
-        if (!slot.isAvailable || isPastTime(date, time, now)) continue;
+        if (!slot.isAvailable || isPastTime(date, time, now, timeZone)) continue;
         result.push({ id: `${date}|${time}`, date, time, day: dayLabel(date, now) });
       }
     });
     return result.slice(0, MAX_TIMES);
-  }, [dates, slots.data]);
+  }, [dates, slots.data, timeZone]);
 
   const isLoading = enabled && (openDays.isLoading || (!!durationMinutes && slots.isLoading));
   const isError = openDays.isLoadingError || (times.length === 0 && slots.isError);

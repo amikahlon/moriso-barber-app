@@ -2,11 +2,11 @@ import { AppState, Platform, type AppStateStatus } from "react-native";
 import NetInfo, { type NetInfoState } from "@react-native-community/netinfo";
 import { QueryClient, focusManager, onlineManager } from "@tanstack/react-query";
 
-import { isTimeoutError } from "../api/errors";
+import { httpStatusOf, isTimeoutError } from "../api/errors";
 
 /** A 4xx is the server's answer, not a hiccup: asking again gives the same answer. */
 const isClientError = (error: unknown) => {
-  const status = (error as { response?: { status?: number } }).response?.status;
+  const status = httpStatusOf(error);
   return status !== undefined && status >= 400 && status < 500;
 };
 

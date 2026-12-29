@@ -1,16 +1,27 @@
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
+import Animated, { FadeIn } from "react-native-reanimated";
 import { Link } from "expo-router";
 import { SymbolView } from "../../../ui/Symbol";
-import { elevation, radius, space, touchTarget, useTheme } from "../../../theme";
-import { Badge, BrandTitle, Button, Glass, PressableScale, ThemedText } from "../../../ui";
+import { easing, elevation, radius, space, touchTarget, useTheme } from "../../../theme";
+import { Badge, BrandTitle, Button, Glass, LogoLoader, PressableScale, Skeleton, SkeletonBlock, ThemedText } from "../../../ui";
 
-/** The hero's clear glass slab over the shop photo. */
+/** The card's content arrives softly; Reanimated follows the system Reduce Motion setting. */
+const HERO_CONTENT_ENTERING = FadeIn.duration(260).easing(easing.out);
+
+/**
+ * The hero's clear glass slab over the shop photo. Its content fades in when a
+ * card replaces another (say the loading card), never the glass itself: a glass
+ * view drawn at partial opacity renders wrong on iOS. The home screen skips the
+ * fade on the page's first render (cached data shows at once).
+ */
 export function HeroGlass({ children }: { children: ReactNode }) {
   return (
     <View style={{ borderRadius: radius.lg, boxShadow: elevation.hero }}>
-      <Glass variant="clear" style={{ borderRadius: radius.lg, borderCurve: "continuous", padding: space.xxl, gap: space.lg }}>
-        {children}
+      <Glass variant="clear" style={{ borderRadius: radius.lg, borderCurve: "continuous", padding: space.xxl }}>
+        <Animated.View entering={HERO_CONTENT_ENTERING} style={{ gap: space.lg }}>
+          {children}
+        </Animated.View>
       </Glass>
     </View>
   );
@@ -104,7 +115,8 @@ interface NextBookingHeroProps {
   onNavigate?: () => void;
   /** Absent when the shop has no phone number. */
   onCall?: () => void;
-  onCancel: () => void;
+  /** Absent once it is too late to cancel in the app (the minimum notice has begun). */
+  onCancel?: () => void;
   cancelling: boolean;
   /** A small "קביעת תור נוסף" under the buttons. Absent while online booking is closed. */
   onBookAnother?: () => void;
@@ -183,11 +195,13 @@ export function NextBookingHero({
               <SymbolView name="chevron.left" tintColor={colors.accent} size={12} weight="semibold" />
             </Pressable>
           </Link.Trigger>
-          <Link.Menu>
-            <Link.MenuAction icon="xmark.circle" destructive onPress={onCancel}>
-              ביטול התור
-            </Link.MenuAction>
-          </Link.Menu>
+          {onCancel ? (
+            <Link.Menu>
+              <Link.MenuAction icon="xmark.circle" destructive onPress={onCancel}>
+                ביטול התור
+              </Link.MenuAction>
+            </Link.Menu>
+          ) : null}
         </Link>
         {onBookAnother ? (
           <Pressable
@@ -243,26 +257,48 @@ export function GuestHero({ onRegister, onLogin }: { onRegister: () => void; onL
  * clear way in. The greeting carries the name; one line says when the chair is
  * free (when known); one button opens booking.
  */
-export function InviteHero({ greeting, note, onBook }: { greeting: string; note: string; onBook: () => void }) {
+export function InviteHero({ greeting, note, onBook }: { greeting: string; note: string | null; onBook: () => void }) {
   return (
     <HeroGlass>
       <HeroHeader greeting={greeting} label="אין לך תור קרוב" />
       <View style={{ gap: space.sm, paddingVertical: space.sm }}>
         <BrandTitle title="הכיסא מחכה לך" />
-        <ThemedText variant="body" tone="muted">
-          {note}
-        </ThemedText>
+        {/* null: the nearest free time is still on its way; one quiet line holds its place. */}
+        {note === null ? (
+          <Skeleton label="מחפש את השעה הפנויה הקרובה">
+            <View style={{ height: BODY_LINE, justifyContent: "center" }}>
+              <SkeletonBlock width="70%" height={12} />
+            </View>
+          </Skeleton>
+        ) : (
+          <Animated.View entering={FadeIn.duration(220)}>
+            <ThemedText variant="body" tone="muted">
+              {note}
+            </ThemedText>
+          </Animated.View>
+        )}
       </View>
       <Button label="קביעת תור" icon="calendar" onPress={onBook} />
     </HeroGlass>
   );
 }
 
-/** Holds the hero's place while the bookings load, so nothing jumps. */
-export function HeroPlaceholder() {
+/** A body line's height, so a placeholder line takes the text's place exactly. */
+const BODY_LINE = 22;
+/** The ticket and the line under it, so the card keeps its height while it loads. */
+const PLACEHOLDER_BODY = 228;
+
+/**
+ * Holds the hero's place while the bookings load: the greeting is already
+ * known (the name comes with the account), so it shows as is; under it, where
+ * the ticket will be, the Moriso wordmark breathes quietly. The card is as tall
+ * as the real one, so nothing jumps, and the real card fades in over it.
+ */
+export function HeroPlaceholder({ greeting }: { greeting: string }) {
   return (
     <HeroGlass>
-      <View accessibilityLabel="טוען את התור הבא" style={{ height: 236 }} />
+      <BrandTitle title={greeting} variant="title" />
+      <LogoLoader label="טוען את התור הבא" style={{ minHeight: PLACEHOLDER_BODY }} />
     </HeroGlass>
   );
 }

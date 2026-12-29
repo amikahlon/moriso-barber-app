@@ -5,14 +5,14 @@
  * once they sign in (a signed-out tab bar only led to sign-in redirects).
  */
 import { Redirect, Slot, usePathname, useSegments } from "expo-router";
-import { NativeTabs } from "expo-router/unstable-native-tabs";
+import { NativeTabs } from "expo-router/native-tabs";
 
 import { LaunchScreen, UserPending } from "../../src/features/launch";
 import { useCurrentUserQuery } from "../../src/features/auth/hooks";
 import { useAuth } from "../../src/hooks";
 import { useTheme } from "../../src/theme";
 
-export const unstable_settings = { initialRouteName: "home" };
+export const unstable_settings = { anchor: "home" };
 
 export default function AppLayout() {
   const { isAuthReady, isAuthenticated } = useAuth();

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { View } from "react-native";
 
 import { haptics, space } from "../../../../theme";
@@ -28,7 +28,11 @@ export function TimeRangeForm({
   const [error, setError] = useState<string>();
   const [failed, setFailed] = useState(false);
 
+  /** Set the moment a save is sent: a fast double tap must not save twice. */
+  const inFlight = useRef(false);
+
   const submit = async () => {
+    if (inFlight.current) return;
     const startTime = normalizeTime(start);
     const endTime = normalizeTime(end);
     setStart(startTime);
@@ -40,6 +44,7 @@ export function TimeRangeForm({
       return;
     }
     setFailed(false);
+    inFlight.current = true;
     try {
       if ((await onSubmit({ startTime, endTime })) === false) return;
       haptics.success();
@@ -48,6 +53,8 @@ export function TimeRangeForm({
     } catch {
       haptics.error();
       setFailed(true);
+    } finally {
+      inFlight.current = false;
     }
   };
 

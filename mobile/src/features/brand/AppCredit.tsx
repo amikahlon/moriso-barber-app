@@ -1,7 +1,8 @@
-import { Linking, View } from "react-native";
+import { View } from "react-native";
 
 import { space, useTheme } from "../../theme";
 import { PressableScale, ThemedText } from "../../ui";
+import { callPhone } from "../../utils/phone";
 
 const DEVELOPER = "עמי כחלון";
 const PHONE = "0525522227";
@@ -27,7 +28,7 @@ export function AppCredit() {
         <PressableScale
           accessibilityRole="link"
           accessibilityLabel={`התקשרות אל ${DEVELOPER}`}
-          onPress={() => void Linking.openURL(`tel:${PHONE}`)}
+          onPress={() => callPhone(PHONE)}
           hitSlop={12}
         >
           <ThemedText variant="caption" tone="accent" chrome style={{ fontVariant: ["tabular-nums"] }}>

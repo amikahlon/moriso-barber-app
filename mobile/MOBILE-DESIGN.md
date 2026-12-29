@@ -60,7 +60,12 @@ Top to bottom:
   One gradient: a faint cream wash at the very top and a melt into the page under the
   glass card. Status bar dark.
   The photo stretches on pull-down and
-  scrolls at 0.67x (UI thread; the drift is off under Reduce Motion). Tried and rejected:
+  scrolls at 0.67x (UI thread; the drift is off under Reduce Motion).
+  Polish (2026-12-25): the gradient's stops are eased (ease-out top wash from 40%, smoothstep
+  melt from 50% down, 13 stops) so there is no visible edge or band; the photo fades in
+  (220ms) over a cream fill; once the content scrolls over the room the photo settles back
+  (opacity 1 to 0.25 between 15% and 70% of its height; off under Reduce Motion).
+  The source is 752x1294: soft on 3x screens; replace with a ~1290px-wide export. Tried and rejected:
   coffee logo on a light veil (lost in the lights), logo in a glass capsule, logo inside the
   card, a cream band above the photo, the photo in a rounded frame, a cream logo over a
   dark scrim, a cream halo behind the logo, a stepped progressive-blur header.
@@ -88,6 +93,8 @@ md, no shadows, hairline separators, no solid coffee element.
   status (unfolds the week's hours) and the address. Instagram uses the brand glyph from
   Ionicons (no SF Symbol exists), the single exception to one icon family. A filled version
   (FontAwesome 6 `square-instagram`) was tried and rejected: the outline stays.
+  No address on the page (2026-12-28, user request): the navigate tile already opens maps.
+  Removed: the one-row address Group, and a centred typographic address sign-off.
 
 ### Punch card (`app/(app)/punch-card.tsx`, `src/features/punch-card`)
 Signature: the card as a physical object, a coffee wallet card (ID-1 ratio 1.586, radius lg,
@@ -98,7 +105,22 @@ staggered 70ms on the first render only; later punches land at once. Full card: 
 wears a halo and one sweep of light crosses the card (rare tier, the delight budget). Tap flips
 the card (rotateY, 560ms timed ease-in-out, selection haptic; not a spring: its settling tail
 left the text soft for a moment. At rest the visible face has no transform at all) to "איך זה עובד" in three short lines; under Reduce
-Motion it crossfades and nothing stamps or shines. Under the card: `PunchProgress`, "נותרו לך 3 ניקובים עד לתספורת חינם" as one
+Motion it crossfades and nothing stamps or shines.
+Interactive (2026-12-25): drag the card sideways and it tilts toward the finger (up to 11deg
+each axis, perspective 1200) while a soft white radial light follows the finger; let go and it
+settles flat on a 420ms timed curve (flat at rest, crisp text). Only a sideways drag starts the
+tilt (RNGH `usePanGesture`, activeOffsetX 8, failOffsetY 14), so the page still scrolls over
+the card; tap (`useTapGesture`, competing) still flips. Once per install, after the stamps land,
+the card leans right, left and flat to show it moves. New punches (made in the shop since the
+customer last opened the card; count kept per user in AsyncStorage, `useFreshPunches`) land
+after the others, one by one, harder (from 2.1x and -14deg, slight overshoot, 520ms) with one
+ink ripple, a success haptic, and "ניקוב חדש נוסף" / "N ניקובים חדשים" in the card's corner.
+Only in view (2026-12-28): the tab stays mounted and refetches in the background, so punches
+count as seen only with the tab focused and the app active (`useIsFocused` + `useIsAppActive`);
+ones that arrive elsewhere celebrate on return. Each celebration remounts the card
+(`key={ceremony}`), so it plays from the start, once; leaving ends it (no late haptic). Rules in
+`seeFreshPunches` / `endFreshPunches` (punch-card model), tested in `tests/fresh-punches.test.ts`.
+No tilt, ripple or lean under Reduce Motion. VoiceOver: one button, "activate" flips. Under the card: `PunchProgress`, "נותרו לך 3 ניקובים עד לתספורת חינם" as one
 typographic block on a white sheet: a thin coffee display numeral, a hairline, then three
 short lines (muted lead, "ניקובים" title w800, coffee "עד לתספורת חינם" with a small gift).
 Full card: a coffee gift in the numeral's place, "הכרטיסייה מלאה / התספורת הבאה / עלינו"
@@ -205,15 +227,20 @@ Migrated:
   labels (the iOS grouped-list header, not titles): "שירות", a single-choice Group (name and
   price only, the picked one in coffee with a check); "מתי", one sheet holding a month calendar (`DayCalendar`, Sunday on the right, in the
   booking-tool convention (Cal.com): bookable = filled `surfaceMuted` tile (radius sm) with a
-  bold number, picked = solid coffee tile, closed = gray number with no shape, past = fainter
-  gray crossed by one diagonal stroke; today = coffee ring, coffee number and a small
+  bold number, picked = solid coffee tile, closed = gray number with no shape (0.5), past = the
+  same, fainter (0.22), no stroke (2026-12-28: the diagonal stroke read as clutter at the
+  user's request; light alone says "gone", the Apple Calendar / Calendly idiom); today = coffee ring, coffee number and a small
   "היום" tag hanging off the tile's lower edge (rows 12 apart to leave it room). No legend. Rejected: a coffee tint with a ring for
   today, and a coffee-outlined white circle with crossed-out past days and "היום" under today
   (both unclear); arrows only between months that have an open day; first
   open day preselected. Replaced the sideways day strip at the user's request), a
   hairline, and the free times as one flat grid, 4 per row, no day-part grouping, earliest
   top right (built as explicit row-reverse rows of 4 with zero-basis cells, not a wrapping
-  row-reverse: the wrap rendered left to right on the user's device); then
+  row-reverse: the wrap rendered left to right on the user's device). Motion (2026-12-28,
+  replaced a per-tile slide-down cascade that overlapped rows and replayed on refresh): while
+  a day loads, 3 placeholder rows on the grid's own columns at tile height; then one opacity
+  fade of the whole grid (220ms, ease-out), once per day; rows keyed by place, so the 15s
+  refresh updates tiles in place with no animation; then
   "הוספת הערה לספר" (a plain link that unfolds the note field) and `BookingSubmit`, the one
   primary action: disabled and naming what is missing; once ready, a white sheet with the
   full day (headline), service + price (muted), the time large in coffee, and a short
@@ -225,8 +252,13 @@ Migrated:
   the time, fires the error haptic, scrolls back to "מתי" and shows a cream `Notice` above
   the times ("השעה 15:00 נתפסה" / "כבר עברה"); the button reads "בחר שעה אחרת" until a new
   pick (`useBookingFlow().lost`); a saved-but-unparsed reply says to check my-bookings. Success
-  replaces the form with `BookingConfirmed` (no modal); leaving the tab resets it. Home opens
-  this tab with `?serviceId=`. State and data: `useBookingFlow`; services: `useActiveServices`;
+  replaces the form with `BookingConfirmed` (no modal); leaving the tab resets it. Entry
+  (2026-12-28): every "קביעת תור" button (home's main button and its services, my bookings,
+  the punch card) calls `openNewBooking(serviceId?)` (`src/features/booking/navigation.ts`):
+  `?start=<token>&serviceId=`, so each tap starts a new, empty form from the top (the service
+  picked when given; no day or time from an earlier visit), then the params are cleared on the
+  tab's own route. The tab bar sends no params: the form stays as the customer left it.
+  Rules in `entry.ts`, tested in `tests/booking-entry.test.ts`. State and data: `useBookingFlow`; services: `useActiveServices`;
   formatting: `src/features/booking/model.ts`. Removed: the gold `ServiceCard`, `DatePicker`,
   `TimeSlotGrid`, the `DayStrip` and the zustand booking store (`zustand` later removed from package.json).
 - Customer home (`app/(app)/home.tsx`), the `/preview` sketch on real data. View models
@@ -250,6 +282,29 @@ Migrated:
   customer's first name, title size, with the countdown badge
   beside it and a muted label under it ("התור הבא שלך"). No emoji, no exclamation. It lives
   in the glass, not on the photo (text on the photo was rejected earlier). Signed in, no booking:
+  Loading (2026-12-28; the user rejected blocks pulsing together as coarse, and chose both
+  of these): two kinds, by what is loading.
+  - A whole screen's first load: `LogoLoader` (`src/ui/LogoLoader.tsx`), the coffee wordmark,
+    88pt wide, breathing slowly in the middle of the space the content will take (opacity
+    0.35 to 0.8, scale 0.96 to 1, 1100ms, reversing; static at 0.6 under Reduce Motion). It
+    fades in only after 200ms, so a quick load shows nothing. On: the home hero (under the real
+    greeting, at the card's height), my bookings, the punch card (at the card's ratio), the
+    profile, the service picker, and the admin's messages, hours, services, business details
+    and customers.
+  - A part of a screen: `Skeleton` + `SkeletonBlock` (`src/ui/Skeleton.tsx`), faint blocks
+    (surfaceMuted at 0.6) in the real content's shape and size, with one soft band of light
+    (the sheet's own colour, so it shows only over the blocks, 140pt wide) passing right to
+    left every two seconds (1400ms plus a 600ms rest; transform only; none under Reduce
+    Motion). On: the booking calendar (known weekday initials, 5 weeks of day-size blocks),
+    the booking times (3 rows of 4 tiles), the hero's nearest-time line, the admin's day
+    agenda (`SkeletonList`) and the admin's punch card sheet (`PunchCardPlaceholder`).
+  The real content then fades in (opacity only, about 220 to 260ms); in the hero, inside the
+  glass, never the glass itself (glass at partial opacity renders wrong on iOS), and
+  `LayoutAnimationConfig skipEntering` keeps the first render instant. Only the bookings hold
+  the hero back: with nothing booked, `InviteHero` shows at once and only its nearest-time
+  line waits. After booking or cancelling, the bookings query refetches with
+  `refetchType: "all"`, so the tab out of view (home or my bookings, unsubscribed while
+  hidden) is already current on return: no old card swapping in front of the customer.
   `InviteHero`, deliberately simple. Under the greeting, "אין לך תור קרוב"; then one warm
   line in large title, "הכיסא מחכה לך"; one muted sentence with the nearest free time when
   known ("יש מקום פנוי מחר ב-10:30."), otherwise "בוחרים שעה ונשמור לך מקום."; one secondary
@@ -366,8 +421,15 @@ Migrated:
     "נוקב · ביטול הניקוב" while it is the card's latest action, "מימוש תספורת חינם" on a full
     card; "ביטול התור" as a plain destructive link (asks first; the sheet closes after).
   - ימי עבודה (`app/(admin)/work-days.tsx`, `components/work-days/`): `WorkDaysCalendar`
-    month (1 back, 6 ahead; open = solid coffee, a dot under custom hours, closed = plain,
-    today ringed, past faded and inert, legend) and one hint line. A tap acts at once:
+    month (1 back, 6 ahead) in the customer calendar's tile language (`DayTile`, rounded
+    squares, redesigned 2026-12-28 at the user's request: the old dots and circles were not
+    clear): open = solid coffee tile; own hours = the same with a small clock badge on its
+    corner; closed = an empty tile with a hairline outline (a slot to fill: tap opens it);
+    past = faded behind a diagonal stroke, inert (a past open day keeps a faint coffee wash);
+    today = a ring (coffee, or the tile's own text colour inside a coffee tile) and the "היום"
+    tag. The legend draws the same tiles small: פתוח, שעות מיוחדות, סגור, עבר. Rejected: a dot
+    under custom days, round open days, and the hint line under the month (removed
+    2026-12-28 at the user's request). The legend sits well below the last row (24pt), over a hairline. A tap acts at once:
     closed -> `OpenDaySheet`, open -> `DayHoursSheet`. No multi-day opening and no open-days
     count (both removed at the user's request).
   - Opening a day (`OpenDaySheet`): "פתיחת יום", the date, then one question as a radio
@@ -451,6 +513,66 @@ Chrome text (buttons, chips, section titles) caps at 1.3x; body text is unbounde
   scroll-linked motion.
 
 ### Data freshness (refresh)
+
+Staying signed in (2026-12-28): the Supabase session is saved on the device (AsyncStorage,
+auto refresh while the app is active), so closing and reopening the app never asks to sign
+in again. The signed-in person's details (`/auth/me`, which carries the role the layouts route
+by) are also kept on the device (`auth/lib/cached-user.ts`): at launch they seed the query
+cache, marked stale, so the app opens straight away even offline or with a slow server, and
+the real details load in the background. Ignored if saved for another account; removed on
+sign-out and whenever the session ends.
+
+Never old data as current (2026-12-28): when a refresh fails while older data is on screen
+(`isRefetchError`), `StaleNotice` (src/ui) says so in one quiet line above it: "לא הצלחנו
+לרענן. המידע כאן מ-14:32, וייתכן שאינו עדכני." with "נסה שוב" (spins while retrying, goes
+once a refresh succeeds; "מהביקור הקודם" for details saved on the device). On: home (next
+booking), התורים שלי, הכרטיסייה שלי, פרופיל, and every admin screen (יומן, ימי עבודה, לקוחות,
+הגדרות and its pages). A first load that fails keeps its full error state instead.
+Admin calendar and work days keep the previous range on screen while the next loads
+(`placeholderData`); that data is never read as the new range's: the day shows as loading
+(`isReady`), and the open-day sheet gets `bookings: null` (unknown), which locks "סגירת היום"
+instead of reading as "no bookings".
+
+Server data is normalized at the API edge (2026-12-28): every `src/api/*.api.ts` mapper turns
+missing or null fields into safe values (empty text, empty lists, numbers clamped to range),
+so a partial server answer shows as empty, never crashes a screen. Dates are formatted only
+through `formatDate` (src/utils/calendar.ts), which returns a fallback for invalid dates.
+
+Bookings follow the clock, read as the server reads it (2026-12-28): booking times are
+wall-clock times in the shop's time zone (`settings.timezone`, else Asia/Jerusalem), turned
+into real instants by `src/utils/timezone.ts` (the server's own algorithm, DST included),
+whatever zone the phone is in. A booking is "upcoming" while its end is ahead (the server's
+end_time > now), so one that ended leaves home and התורים שלי then, even when a refetch brings
+the same data. `cancelStateOf` (home/utils/bookings.ts) is the server's cancel rule:
+- open: more than `minCancelNoticeMinutes` before the start: "ביטול התור".
+- call: inside the notice: "לביטול התור יש להתקשר למספרה" (a call link when the shop has a phone);
+  home's "ניהול תורים" has no cancel action.
+- none: under way: no cancel row and no call suggestion.
+Settings not loaded: never "call" (the server decides). `useClockAt` (src/hooks) re-renders
+only at those moments (notice begins, start, end), with one timer aimed at the nearest,
+cleared on change and unmount, and catches up when the app returns to the foreground.
+A cancel that fails shows the server's reason, or "לא קיבלנו אישור על הביטול..." with no answer.
+
+One clock, one zone, one set of helpers (2026-12-28):
+- Every booking time (upcoming, cancel window, past slot times, sort order) goes through
+  `bookingInstant` in the shop's zone (`useShopTimeZone`, settings > Asia/Jerusalem).
+- "התורים שלי" (`/bookings/my`) has `staleTime` 15s: quick tab switches reuse it. Polling,
+  pull to refresh, resume, push, reconnect (when stale) and every booking/cancel still fetch.
+  Slots and open days are unchanged (staleTime 0, refetch on focus, 15s / 60s polls).
+- A failed booking shows the server's own words (`serverErrorMessage`); a 409 clears the time
+  only when it is a taken time (`isTimeTaken`), not the customer's booking limit.
+- The admin day view (`DayAgenda`) ticks on its own at the moments today's "עכשיו" mark moves
+  (`agendaClockMoments` + `useClockAt`); only that day re-renders, other days never tick.
+- Dialing: `callPhone` (src/utils/phone.ts). HTTP status: `httpStatusOf` (src/api/errors.ts).
+
+Offline, said where it matters (2026-12-28): besides the global "אין חיבור לאינטרנט" capsule,
+every place that could not load says why, in place, with a small muted `wifi.slash`:
+`LoadError` / `LoadFailed` (src/ui) read "אין חיבור לאינטרנט. נטען את השעות הפנויות כשהחיבור
+יחזור." offline and "לא הצלחנו לטעון ..." otherwise (booking days, times, services, the punch
+card, my bookings, the home booking); `StaleNotice` offline reads "אין חיבור לאינטרנט. המידע כאן
+מ-14:32, ויתעדכן כשהחיבור יחזור."; the home invitation without a free time reads "אין חיבור
+לאינטרנט. השעות הפנויות יופיעו כשהחיבור יחזור.". Everything refetches by itself on reconnect.
+Online state: `useIsOnline` (src/hooks).
 TanStack Query's own mechanisms only (staleTime, refetchInterval, invalidation,
 focusManager, onlineManager). No hand-rolled timers.
 Rule: a refresh never shows a loading state. Cached data stays on screen while it refetches

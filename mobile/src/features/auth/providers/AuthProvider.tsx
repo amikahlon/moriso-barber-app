@@ -21,6 +21,7 @@ import {
   useExpoPushToken,
 } from "../../notifications/hooks/useExpoPushToken";
 import { clearAuthQueries } from "../constants/queryKeys";
+import { clearCachedUser, seedCachedUser } from "../lib/cached-user";
 import { startServerSignOut } from "../lib/server-sign-out";
 import { setUnauthorizedHandler } from "../lib/unauthorized-handler";
 import {
@@ -78,6 +79,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const clearUserState = useCallback(() => {
     abortSessionRequests();
     clearAuthQueries(queryClient);
+    void clearCachedUser();
   }, [queryClient]);
 
   useExpoPushToken(isAuthReady && !!session?.user?.id, session?.user?.id);
@@ -148,12 +150,15 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         return;
       }
 
+      await seedCachedUser(queryClient, stored.user.id);
       if (isMounted) {
         setSession(stored);
       }
     };
 
     const bootstrap = async () => {
+      // Whose saved details to put in the cache before the app shows anything.
+      let resolvedUserId: string | undefined;
       try {
         const {
           error,
@@ -200,11 +205,13 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
               getAuthErrorMessageForLog(refreshError),
             );
           } else if (refreshedSession) {
+            resolvedUserId = refreshedSession.user.id;
             setSession(refreshedSession);
             return;
           }
         }
 
+        resolvedUserId = currentSession?.user.id;
         setSession(currentSession);
       } catch (error) {
         if (isInvalidRefreshTokenError(error)) {
@@ -225,6 +232,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         );
         await keepStoredSession();
       } finally {
+        if (resolvedUserId) await seedCachedUser(queryClient, resolvedUserId);
         if (isMounted) {
           setIsAuthReady(true);
         }
@@ -260,7 +268,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       isMounted = false;
       subscription.unsubscribe();
     };
-  }, [clearUserState, detachPushAfterSessionLoss]);
+  }, [clearUserState, detachPushAfterSessionLoss, queryClient]);
 
   useEffect(() => {
     setUnauthorizedHandler(signOut);

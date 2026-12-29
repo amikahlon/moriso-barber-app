@@ -1,5 +1,5 @@
 import type { Booking, TimeSlot } from "../../types";
-import { normalizeDateKey, parseDateKey } from "../../utils/calendar";
+import { formatDate, normalizeDateKey, parseDateKey } from "../../utils/calendar";
 import { dayLabel, isPastTime } from "../home/model";
 
 /** An open day as a tile in the day strip. */
@@ -25,21 +25,21 @@ export function toDayOption(rawDate: string, now = new Date()): DayOption {
     date,
     weekday: dayLabel(date, now),
     dayNumber: String(parsed.getDate()),
-    month: shortMonth.format(parsed),
+    month: formatDate(shortMonth, parsed),
   };
 }
 
 /** "יום שלישי, 15 בדצמבר" */
 export function fullDateLabel(date: string) {
-  return fullDate.format(parseDateKey(date));
+  return formatDate(fullDate, parseDateKey(date));
 }
 
 /** The free start times of a day, in order, with past ones dropped. */
-export function freeTimes(date: string, slots: TimeSlot[], now = new Date()): string[] {
+export function freeTimes(date: string, slots: TimeSlot[], now = new Date(), timeZone?: string): string[] {
   return slots
     .filter((slot) => slot.isAvailable)
     .map((slot) => slot.startTime.slice(0, 5))
-    .filter((time) => !isPastTime(date, time, now));
+    .filter((time) => !isPastTime(date, time, now, timeZone));
 }
 
 /** The booking a customer asked for: which service, which day, which time. */

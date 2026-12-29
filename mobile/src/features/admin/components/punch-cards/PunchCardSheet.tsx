@@ -2,11 +2,12 @@ import { Fragment } from "react";
 import { View } from "react-native";
 import { SymbolView } from "../../../../ui/Symbol";
 
-import { radius, space, useTheme } from "../../../../theme";
+import { space, useTheme } from "../../../../theme";
 import type { PunchCardEvent, PunchCardWithHistory } from "../../../../types";
 import { Badge, Button, Group, GroupRow, GroupSeparator, InlineMessage, Notice, PageSection, Sheet, Surface, ThemedText } from "../../../../ui";
-import { PunchCardView } from "../../../punch-card";
+import { PunchCardPlaceholder, PunchCardView } from "../../../punch-card";
 import { useAdminPunchCard } from "../../hooks/useAdminPunchCard";
+import { formatDate } from "../../../../utils/calendar";
 
 /** Whose card is open, and the haircut the punch is for when opened from the schedule. */
 export interface PunchTarget {
@@ -17,7 +18,6 @@ export interface PunchTarget {
 
 /** Enough to see what happened lately; the server keeps the rest. */
 const HISTORY_ROWS = 10;
-const CARD_RATIO = 1.586;
 
 const eventTime = new Intl.DateTimeFormat("he-IL", {
   day: "numeric",
@@ -57,7 +57,7 @@ export function PunchCardSheet({ target, onClose }: { target: PunchTarget | null
           <History events={card.history} />
         </>
       ) : isLoading ? (
-        <PlaceholderCard />
+        <PunchCardPlaceholder />
       ) : isError ? (
         <Surface style={{ paddingHorizontal: space.lg }}>
           <InlineMessage text="לא הצלחנו לטעון את הכרטיסייה." action="נסה שוב" onAction={() => void refetch()} />
@@ -156,7 +156,7 @@ function History({ events }: { events: PunchCardEvent[] }) {
             const redeem = event.type === "redeem";
             const undone = !!event.undoneAt;
             const title = redeem ? "מימוש תספורת חינם" : "ניקוב";
-            const when = eventTime.format(new Date(event.createdAt));
+            const when = formatDate(eventTime, event.createdAt);
             return (
               <Fragment key={event.id}>
                 {index > 0 ? <GroupSeparator /> : null}
@@ -178,13 +178,3 @@ function History({ events }: { events: PunchCardEvent[] }) {
   );
 }
 
-function PlaceholderCard() {
-  const { colors } = useTheme();
-  return (
-    <View
-      accessible
-      accessibilityLabel="טוען את הכרטיסייה"
-      style={{ width: "100%", aspectRatio: CARD_RATIO, borderRadius: radius.lg, backgroundColor: colors.surfaceMuted }}
-    />
-  );
-}

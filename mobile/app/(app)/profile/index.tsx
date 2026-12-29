@@ -15,15 +15,16 @@ import { router } from "expo-router";
 import { SymbolView, type SFSymbol } from "../../../src/ui/Symbol";
 
 import { radius, rowIconColumn, rowSeparatorInset, space, useTheme } from "../../../src/theme";
-import { Group, GroupRow, Page, PageSection, Surface, ThemedText } from "../../../src/ui";
+import { Group, GroupRow, LogoLoader, Page, PageSection, StaleNotice, ThemedText } from "../../../src/ui";
 import { useCurrentUserQuery } from "../../../src/features/auth/hooks";
 import { useAuth } from "../../../src/hooks";
+import { formatDate } from "../../../src/utils/calendar";
 
 const AVATAR_SIZE = 80;
 const HALO_GAP = 4;
 const birthDateFormat = new Intl.DateTimeFormat("he-IL", { day: "numeric", month: "long", year: "numeric" });
 
-const formatBirthDate = (value?: string | null) => (value ? birthDateFormat.format(new Date(value)) : null);
+const formatBirthDate = (value?: string | null) => formatDate(birthDateFormat, value) || null;
 
 /** A hairline between contact-card rows, starting at the text (after the glyph column). */
 function Hairline() {
@@ -126,26 +127,14 @@ export default function ProfileScreen() {
   if (currentUserQuery.isLoading) {
     return (
       <Page title="פרופיל">
-        <View accessible accessibilityLabel="טוען את הפרופיל" style={{ gap: space.xxl }}>
-          <View style={{ alignItems: "center", gap: space.md, paddingTop: space.sm }}>
-            <View
-              style={{
-                width: AVATAR_SIZE + (HALO_GAP + 1) * 2,
-                height: AVATAR_SIZE + (HALO_GAP + 1) * 2,
-                borderRadius: radius.capsule,
-                backgroundColor: colors.surface,
-              }}
-            />
-            <View style={{ width: 140, height: 22, borderRadius: radius.sm, backgroundColor: colors.surface }} />
-          </View>
-          <Surface style={{ height: 60 * 2 }} />
-        </View>
+        <LogoLoader label="טוען את הפרופיל" style={{ minHeight: 260 }} />
       </Page>
     );
   }
 
   return (
     <Page title="פרופיל">
+      <StaleNotice query={currentUserQuery} />
       <Identity name={name} email={user?.email} />
 
       <PageSection label="פרטים אישיים">

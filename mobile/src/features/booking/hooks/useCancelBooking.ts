@@ -12,8 +12,11 @@ export const useCancelBooking = () => {
     // Also after a failure: on a weak line the cancel may have gone through
     // without its answer, and the list should show what really happened.
     onSettled: () => {
+      // "all": the other tab showing bookings (home or my bookings) is out of
+      // view and unsubscribed; it refetches too, so it is current on return.
       void queryClient.invalidateQueries({
         queryKey: homeQueryKeys.myBooking,
+        refetchType: "all",
       });
       // The freed time is bookable again.
       void queryClient.invalidateQueries({ queryKey: bookingQueryKeys.allSlots });

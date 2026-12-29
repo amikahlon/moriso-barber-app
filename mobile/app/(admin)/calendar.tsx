@@ -19,7 +19,7 @@ import { useAdminBookings, useAdminCalendar } from "../../src/features/admin/hoo
 import { addDays, todayKey, weekStart } from "../../src/features/admin/model";
 import type { CalendarDay } from "../../src/api";
 import { radius, useTheme } from "../../src/theme";
-import { InlineMessage, PressableScale } from "../../src/ui";
+import { InlineMessage, PressableScale, StaleNotice } from "../../src/ui";
 
 export default function AdminCalendarScreen() {
   const { colors } = useTheme();
@@ -60,7 +60,9 @@ export default function AdminCalendarScreen() {
   const calendar = useAdminCalendar(from, to);
   const bookings = useAdminBookings(from, to);
 
-  const day = calendar.byDate.get(selected);
+  // Until both belong to this week, the day shows as loading: another week's
+  // data standing in would make the day look empty ("no bookings").
+  const day = calendar.isReady && bookings.isReady ? calendar.byDate.get(selected) : undefined;
   const dayBookings = bookings.byDate.get(selected) ?? [];
   // Looked up live, so a cancelled booking closes its sheet by itself.
   const openBooking = bookingId ? (dayBookings.find((booking) => booking.id === bookingId) ?? null) : null;
@@ -98,9 +100,12 @@ export default function AdminCalendarScreen() {
         ) : undefined
       }
     >
-      {calendar.isError || bookings.isError ? (
+      {calendar.isLoadingError || bookings.isLoadingError ? (
         <InlineMessage text="לא הצלחנו לטעון את היומן." action="נסה שוב" onAction={() => void refresh()} />
-      ) : null}
+      ) : (
+        // Loaded before, but the latest refresh failed: say the calendar may be out of date.
+        <StaleNotice query={bookings.query.isRefetchError ? bookings.query : calendar.query} />
+      )}
 
       <WeekStrip selected={selected} days={calendar.byDate} onSelect={setSelected} />
 

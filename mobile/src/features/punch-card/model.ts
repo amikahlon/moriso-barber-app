@@ -20,3 +20,37 @@ export function cardAccessibilityLabel(card: PunchCard): string {
     ? `כרטיסיית ניקובים מלאה, ${card.size} מתוך ${card.size}. התספורת הבאה חינם.`
     : `כרטיסיית ניקובים: ${card.punches} מתוך ${card.size} ניקובים.`;
 }
+
+/**
+ * Which punches the card celebrates as new (see useFreshPunches). `freshFrom` is
+ * the first new slot's index, or null. `ceremony` counts the celebrations: the
+ * screen keys the card on it, so each one plays once from the start and a
+ * refetch with nothing new never plays one again.
+ */
+export interface FreshPunches {
+  ready: boolean;
+  freshFrom: number | null;
+  ceremony: number;
+}
+
+export const NO_FRESH_PUNCHES: FreshPunches = { ready: false, freshFrom: null, ceremony: 0 };
+
+/**
+ * The card as the customer looks at it: `previous` is the count last seen (null
+ * on the very first visit), `punches` the count now. More punches start a new
+ * celebration; the same count keeps the current one; fewer (a punch taken
+ * back, or a redemption) end it quietly.
+ */
+export function seeFreshPunches(current: FreshPunches, previous: number | null, punches: number): FreshPunches {
+  if (previous !== null && punches > previous) {
+    return { ready: true, freshFrom: previous, ceremony: current.ceremony + 1 };
+  }
+  const freshFrom = previous === punches ? current.freshFrom : null;
+  if (current.ready && current.freshFrom === freshFrom) return current;
+  return { ...current, ready: true, freshFrom };
+}
+
+/** The customer left the card (another tab, or the app went to the background): the celebration is over. */
+export function endFreshPunches(current: FreshPunches): FreshPunches {
+  return current.freshFrom === null ? current : { ...current, freshFrom: null };
+}

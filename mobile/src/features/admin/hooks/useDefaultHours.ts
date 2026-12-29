@@ -39,6 +39,8 @@ export const useDefaultHours = () => {
     /** The first load failed: nothing to show, so the screen offers a retry instead of an empty list. */
     isLoadingError: query.isLoadingError,
     refetch: query.refetch,
+    /** For StaleNotice. */
+    query,
     addHour,
     removeHour,
   };

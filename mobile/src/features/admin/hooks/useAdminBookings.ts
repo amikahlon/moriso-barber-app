@@ -26,5 +26,19 @@ export function useAdminBookings(from: string, to: string) {
 
   const byDate = useMemo(() => groupByDate((query.data ?? []).filter((booking) => !isCancelled(booking))), [query.data]);
 
-  return { byDate, isLoading: query.isLoading, isError: query.isError, refetch: query.refetch };
+  return {
+    byDate,
+    isLoading: query.isLoading,
+    isError: query.isError,
+    /** No data for this range at all (not even an older copy): a real load failure. */
+    isLoadingError: query.isError && query.data === undefined,
+    /**
+     * The bookings on screen belong to this range. False while another week's
+     * stand in (placeholderData): an empty day then would read as "no bookings".
+     */
+    isReady: query.data !== undefined && !query.isPlaceholderData,
+    refetch: query.refetch,
+    /** For StaleNotice. */
+    query,
+  };
 }

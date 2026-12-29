@@ -148,6 +148,20 @@ const normalizeSlotsResponse = (data: RawSlotsResponse): TimeSlot[] => {
     .filter((slot): slot is TimeSlot => !!slot);
 };
 
+const asArray = <T,>(value: T[] | null | undefined): T[] => (Array.isArray(value) ? value : []);
+
+/**
+ * The calendar's days with every list a list: the day view spreads and maps
+ * them ([...day.workingHours, ...]), so a missing one would crash it.
+ */
+const normalizeCalendarDay = (day: CalendarDay): CalendarDay => ({
+  ...day,
+  workingHours: asArray(day.workingHours),
+  defaultHours: asArray(day.defaultHours),
+  blockedTimes: asArray(day.blockedTimes),
+  activeBookingsCount: Number(day.activeBookingsCount) || 0,
+});
+
 const mapTimeRange = (raw: RawTimeRange): CustomDayHour => ({
   id: raw.id,
   openDayId: raw.open_day_id,
@@ -178,7 +192,7 @@ export const scheduleApi = {
   /** Admin: every day from `from` to `to` (at most 62), open or closed. */
   getCalendar: async (from: string, to: string): Promise<CalendarDay[]> => {
     const { data } = await apiClient.get<CalendarDay[]>("/schedule/calendar", { params: { from, to } });
-    return data;
+    return asArray(data).map(normalizeCalendarDay);
   },
 
   /** Opens a day with the weekday's usual hours, or with `hours` in the same step. */
@@ -204,8 +218,11 @@ export const scheduleApi = {
     hours: HoursRange[],
     confirmConflicts = false,
   ): Promise<CalendarDay & { conflictingBookings: ConflictingBooking[] }> => {
-    const { data } = await apiClient.put(`/schedule/open-days/${openDayId}/hours`, { hours, confirmConflicts });
-    return data;
+    const { data } = await apiClient.put<CalendarDay & { conflictingBookings?: ConflictingBooking[] }>(
+      `/schedule/open-days/${openDayId}/hours`,
+      { hours, confirmConflicts },
+    );
+    return { ...normalizeCalendarDay(data), conflictingBookings: asArray(data.conflictingBookings) };
   },
 
   deleteOpenDay: async (id: string): Promise<void> => {

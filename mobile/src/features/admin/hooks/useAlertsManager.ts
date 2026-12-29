@@ -48,6 +48,8 @@ export const useAlertsManager = () => {
     /** The first load failed: nothing to show, so the screen offers a retry instead of an empty list. */
     isLoadingError: query.isLoadingError,
     refetch: query.refetch,
+    /** For StaleNotice. */
+    query,
     createAlert,
     updateAlert,
     deleteAlert,

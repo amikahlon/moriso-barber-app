@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { punchCardsApi, serverErrorMessage } from "../../../api";
@@ -23,6 +23,12 @@ const FALLBACK: Record<PunchCardAction, string> = {
 export function useAdminPunchCard(userId: string | null) {
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
+  /**
+   * Set the moment an action starts. isPending alone would let a fast double
+   * tap through (both taps land before React re-renders), and a punch with no
+   * booking would then count twice.
+   */
+  const inFlight = useRef(false);
 
   const query = useQuery({
     queryKey: adminKeys.punchCard(userId ?? ""),
@@ -57,7 +63,18 @@ export function useAdminPunchCard(userId: string | null) {
     isLoading: query.isLoading,
     isError: query.isError,
     refetch: query.refetch,
-    run: (action: PunchCardAction, bookingId?: string) => mutation.mutate({ action, bookingId }),
+    run: (action: PunchCardAction, bookingId?: string) => {
+      if (inFlight.current) return;
+      inFlight.current = true;
+      mutation.mutate(
+        { action, bookingId },
+        {
+          onSettled: () => {
+            inFlight.current = false;
+          },
+        },
+      );
+    },
     pendingAction: mutation.isPending ? mutation.variables?.action : undefined,
     error,
     clearError: () => setError(null),
